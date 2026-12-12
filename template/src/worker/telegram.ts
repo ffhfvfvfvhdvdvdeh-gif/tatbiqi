@@ -14,18 +14,32 @@ type Button =
   | { text: string; url: string }
   | { text: string; callback_data: string };
 
+/** https://api.telegram.org unless TELEGRAM_API_URL points to a local test server or a self-hosted Bot API. */
+export const telegramBase = (env: Env) => (env.TELEGRAM_API_URL || 'https://api.telegram.org').replace(/\/+$/, '');
+
 /** Calls the Bot API. Without BOT_TOKEN (local dev) it only logs, so the store works before the bot exists. */
 export async function botApi(env: Env, method: string, body: Record<string, unknown>) {
   if (!env.BOT_TOKEN) {
     console.log(`[bot disabled] ${method}`, JSON.stringify(body).slice(0, 300));
     return null;
   }
-  const response = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/${method}`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  const result = (await response.json()) as { ok: boolean; description?: string; result?: unknown };
+  let response: Response;
+  try {
+    response = await fetch(`${telegramBase(env)}/bot${env.BOT_TOKEN}/${method}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    // Never log the error itself: it can contain the URL, and the URL contains the bot token.
+    console.warn(`Bot API ${method} failed: network error`);
+    return null;
+  }
+  const result = (await response.json().catch(() => ({ ok: false, description: 'bad response' }))) as {
+    ok: boolean;
+    description?: string;
+    result?: unknown;
+  };
   if (!result.ok) console.warn(`Bot API ${method} failed:`, result.description);
   return result;
 }
@@ -53,6 +67,10 @@ export interface OrderSummary {
   payment: 'cod' | 'transfer';
   total: number;
   source: 'web' | 'telegram';
+  promoName?: string;
+  promoDiscount?: number;
+  code?: string;
+  codeDiscount?: number;
   items: { name: string; qty: number; price: number }[];
 }
 
@@ -63,6 +81,8 @@ export function orderText(order: OrderSummary, currency: string) {
     '',
     ...lines,
     '',
+    ...(order.promoDiscount ? [`🏷️ ${order.promoName || 'تخفيض'}: -${order.promoDiscount} ${currency}`] : []),
+    ...(order.codeDiscount ? [`🎟️ الكود ${order.code}: -${order.codeDiscount} ${currency}`] : []),
     `الإجمالي: ${order.total} ${currency}`,
     `الدفع: ${order.payment === 'cod' ? 'عند الاستلام' : 'تحويل'}`,
     '',
@@ -93,9 +113,10 @@ export function notifyCustomerOfStatus(
   origin: string,
   chatId: string,
   order: { id: number; token: string; status: OrderStatus },
+  extra = '',
 ) {
   const icons: Record<OrderStatus, string> = { new: '🕒', confirmed: '✅', shipping: '🚚', delivered: '🎉', cancelled: '❌' };
-  return sendMessage(env, chatId, `${icons[order.status]} طلبك #${order.id}: ${STATUS_LABELS[order.status]}`, [
+  return sendMessage(env, chatId, `${icons[order.status]} طلبك #${order.id}: ${STATUS_LABELS[order.status]}${extra}`, [
     [{ text: 'تفاصيل الطلب', web_app: { url: `${origin}/o/${order.token}` } }],
   ]);
 }

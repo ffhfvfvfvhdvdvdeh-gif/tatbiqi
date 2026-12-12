@@ -16,6 +16,8 @@ interface TelegramWebApp {
   addToHomeScreen?(): void;
   checkHomeScreenStatus?(callback: (status: 'unsupported' | 'unknown' | 'added' | 'missed') => void): void;
   onEvent?(event: string, handler: () => void): void;
+  // Bot API 8.0: asks Telegram to download a file (used by the dashboard exports).
+  downloadFile?(params: { url: string; file_name: string }, callback?: (accepted: boolean) => void): void;
   BackButton: { show(): void; hide(): void; onClick(cb: () => void): void; offClick(cb: () => void): void };
   HapticFeedback?: {
     impactOccurred(style: 'light' | 'medium' | 'heavy'): void;

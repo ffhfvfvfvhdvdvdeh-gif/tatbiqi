@@ -37,7 +37,7 @@ export function ProductCard({ product }: { product: Product }) {
         </div>
         <div className="mt-auto pt-3">
           {!product.available ? (
-            <button disabled className="h-10 w-full rounded-xl bg-ink/5 text-sm font-semibold text-muted">
+            <button disabled className="h-10 w-full rounded-btn bg-ink/5 text-sm font-semibold text-muted">
               غير متوفر
             </button>
           ) : qty > 0 ? (
@@ -48,7 +48,7 @@ export function ProductCard({ product }: { product: Product }) {
                 haptic('success');
                 addToCart(product.id);
               }}
-              className="flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-brand text-sm font-semibold text-brand transition hover:bg-brand hover:text-on-brand"
+              className="flex h-10 w-full items-center justify-center gap-2 rounded-btn border border-brand text-sm font-semibold text-brand transition hover:bg-brand hover:text-on-brand"
             >
               <BagIcon width={18} height={18} /> إضافة للسلة
             </button>

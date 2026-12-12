@@ -7,11 +7,13 @@ export const setToken = (value: string | null) => {
 };
 
 export class ApiError extends Error {
-  constructor(
-    message: string,
-    public status: number,
-  ) {
+  status: number;
+  /** The form field the server complained about (settings, promotions), when it says. */
+  field?: string;
+  constructor(message: string, status: number, field?: string) {
     super(message);
+    this.status = status;
+    this.field = field;
   }
 }
 
@@ -38,7 +40,7 @@ export async function api<T = unknown>(path: string, { method, json, form }: Opt
     throw new ApiError('لا يوجد اتصال بالإنترنت. تحقق من الشبكة وحاول مرة أخرى.', 0);
   }
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new ApiError(data.error ?? 'تعذّر تنفيذ الطلب. حاول مرة أخرى.', response.status);
+  if (!response.ok) throw new ApiError(data.error ?? 'تعذّر تنفيذ الطلب. حاول مرة أخرى.', response.status, typeof data.field === 'string' ? data.field : undefined);
   return data as T;
 }
 

@@ -1,28 +1,40 @@
 @import 'tailwindcss';
 
-/* --brand / --on-brand come from the store settings (lib/theme.ts). */
+/* Every colour, the font and the button shape come from the store settings (lib/theme.ts), applied live.
+   These are only the first-paint defaults. */
 :root {
   --brand: #0f5c4d;
   --on-brand: #ffffff;
+  --secondary: #16181c;
+  --on-secondary: #ffffff;
+  --paper: #f5f5f6;
+  --card: #ffffff;
+  --ink: #1d1f24;
+  --muted: #6b7079;
+  --line: #e7e7ea;
+  --font: 'IBM Plex Sans Arabic', system-ui, sans-serif;
+  --btn-radius: 12px;
 }
 
 @theme inline {
   --color-brand: var(--brand);
   --color-on-brand: var(--on-brand);
+  --color-secondary: var(--secondary);
+  --color-on-secondary: var(--on-secondary);
+  --color-paper: var(--paper);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --font-display: var(--font);
+  --font-body: var(--font);
+  --radius-btn: var(--btn-radius);
 }
 
 @theme {
-  --color-paper: #f5f5f6;
-  --color-card: #ffffff;
-  --color-ink: #1d1f24;
-  --color-muted: #6b7079;
-  --color-line: #e7e7ea;
   --color-bean: #12805c;
   --color-sale: #d92d20;
   --color-danger: #c4320a;
-
-  --font-display: 'IBM Plex Sans Arabic', system-ui, sans-serif;
-  --font-body: 'IBM Plex Sans Arabic', system-ui, sans-serif;
 }
 
 html {

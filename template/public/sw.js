@@ -30,6 +30,8 @@ self.addEventListener('fetch', (event) => {
 
   // Always live, never stored: the dashboard, sign-in, orders, receipts and the bot.
   if (url.pathname.startsWith('/admin') || url.pathname.startsWith('/bot/')) return;
+  // The in-shop TV menu (/tv) is its own page: never let it replace the cached store page.
+  if (url.pathname === '/tv' || url.pathname.startsWith('/tv/')) return;
   if (url.pathname.startsWith('/api/') && url.pathname !== '/api/store') return;
 
   if (request.mode === 'navigate') {

@@ -10,6 +10,10 @@ import { imageResponse } from './images';
 import { store } from './routes/store';
 import { admin } from './routes/admin';
 import { bot } from './routes/bot';
+import { combo } from './routes/combo';
+import { exportFiles, stats } from './routes/stats';
+import { tv } from './combo/tv';
+import { promos } from './routes/promos';
 
 const app = new Hono<AppEnv>();
 
@@ -21,8 +25,13 @@ app.use('*', async (c, next) => {
 // The API only accepts writes from pages on this same site (blocks other sites posting with the admin cookie).
 app.use('/api/*', csrf(), loadSession);
 app.route('/api', store);
+app.route('/api/admin/combo', combo); // built-in add-ons (owner only)
+app.route('/api/admin/analytics', stats);
+app.route('/api/admin/promos', promos); // «العروض»: sales, codes, referral (owner only) // owner stats page + export links (owner only)
+app.route('/api/export', exportFiles); // the export file itself (one-time token, 5 minutes)
 app.route('/api/admin', admin);
 app.route('/bot', bot);
+app.route('/tv', tv); // in-shop TV menu board (public, read-only)
 
 app.get('/img/:key', (c) => {
   const key = c.req.param('key');
@@ -35,6 +44,9 @@ app.get('/img/:key', (c) => {
 app.get('/manifest.webmanifest', async (c) => {
   const [s] = await c.get('db').select().from(schema.settings).where(eq(schema.settings.id, 1));
   const name = s?.name ?? 'المتجر';
+  // The owner's own app icon (uploaded in the settings) replaces the bundled ones right away.
+  const own = s?.iconKey ? (s.iconKey.startsWith('/') ? s.iconKey : `/img/${s.iconKey}`) : null;
+  const ownType = own?.endsWith('.svg') ? 'image/svg+xml' : own?.endsWith('.jpg') ? 'image/jpeg' : 'image/png';
   return c.json(
     {
       id: '/',
@@ -46,9 +58,14 @@ app.get('/manifest.webmanifest', async (c) => {
       start_url: '/?source=app',
       scope: '/',
       display: 'standalone',
-      background_color: '#f5f5f6',
+      background_color: s?.bgColor ?? '#f5f5f6',
       theme_color: '#ffffff',
-      icons: [
+      icons: own
+        ? [
+            { src: own, sizes: '512x512', type: ownType, purpose: 'any' },
+            { src: own, sizes: '512x512', type: ownType, purpose: 'maskable' },
+          ]
+        : [
         { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
         { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
         { src: '/icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },

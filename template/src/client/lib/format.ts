@@ -1,3 +1,5 @@
+import { deliveryFee } from '../../shared/shop-rules';
+
 export const money = (amount: number, currency: string) => `${amount.toLocaleString('en-US')} ${currency}`;
 
 const relative = new Intl.RelativeTimeFormat('ar', { numeric: 'auto' });
@@ -26,9 +28,12 @@ export const dateTime = (unixSeconds: number) =>
 /** Uploaded photos live under /img/; demo pictures are plain files under /demo/. */
 export const imageUrl = (key: string) => (key.startsWith('/') ? key : `/img/${key}`);
 
-/** Same rule as the server: free above the threshold, otherwise the flat fee. */
-export const deliveryFor = (subtotal: number, store: { deliveryFee: number; freeShippingOver: number }) =>
-  store.freeShippingOver > 0 && subtotal >= store.freeShippingOver ? 0 : store.deliveryFee;
+/** Same rule as the server (shared code): free above the threshold (0 = free for all), else the city or flat fee. */
+export const deliveryFor = (
+  subtotal: number,
+  store: { deliveryFee: number; freeShippingOver: number; freeShippingEnabled: boolean; cityFees: { city: string; fee: number }[] },
+  city = '',
+) => deliveryFee(subtotal, store, city);
 
 export const discountPercent = (price: number, oldPrice: number | null) =>
   oldPrice && oldPrice > price ? Math.round(((oldPrice - price) / oldPrice) * 100) : 0;
@@ -53,3 +58,12 @@ export const STATUS_LABELS = {
 } as const;
 
 export type OrderStatus = keyof typeof STATUS_LABELS;
+
+/** One delivery line for the trust strip and the product page, following the same rules as the bar. */
+export function deliveryLine(store: { deliveryFee: number; freeShippingOver: number; freeShippingEnabled: boolean; cityFees: { city: string; fee: number }[]; currency: string }) {
+  if (store.freeShippingEnabled && store.freeShippingOver <= 0) return { title: 'توصيل مجاني', text: 'لجميع الطلبات' };
+  if (store.freeShippingEnabled) return { title: 'شحن مجاني', text: `للطلبات فوق ${money(store.freeShippingOver, store.currency)}` };
+  if (store.deliveryFee || store.cityFees.some((x) => x.fee > 0))
+    return { title: 'توصيل سريع', text: store.cityFees.length ? 'الثمن حسب المدينة' : `رسوم التوصيل ${money(store.deliveryFee, store.currency)}` };
+  return { title: 'توصيل مجاني', text: 'لجميع الطلبات' };
+}

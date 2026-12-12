@@ -21,7 +21,7 @@ export function Button({
     <button
       {...props}
       disabled={props.disabled || busy}
-      className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-xl px-5 font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${styles[variant]} ${className}`}
+      className={`inline-flex min-h-12 items-center justify-center gap-2 rounded-btn px-5 font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${styles[variant]} ${className}`}
     >
       {busy ? <span className="size-5 animate-spin rounded-full border-2 border-current border-t-transparent" /> : children}
     </button>
@@ -44,14 +44,14 @@ export function QtyStepper({
 }) {
   const box = size === 'sm' ? 'h-9 w-9' : 'h-12 w-12';
   return (
-    <div className={`${full ? 'flex w-full justify-between' : 'inline-flex'} items-center rounded-xl border border-brand/30 bg-card text-brand`}>
-      <button type="button" className={`${box} grid place-items-center rounded-xl hover:bg-brand/5`} onClick={() => onChange(qty + 1)} disabled={qty >= max} aria-label="زيادة الكمية">
+    <div className={`${full ? 'flex w-full justify-between' : 'inline-flex'} items-center rounded-btn border border-brand/30 bg-card text-brand`}>
+      <button type="button" className={`${box} grid place-items-center rounded-btn hover:bg-brand/5`} onClick={() => onChange(qty + 1)} disabled={qty >= max} aria-label="زيادة الكمية">
         <PlusIcon width={18} height={18} />
       </button>
       <span className="price min-w-8 text-center text-base text-ink" aria-live="polite">
         {qty}
       </span>
-      <button type="button" className={`${box} grid place-items-center rounded-xl hover:bg-brand/5`} onClick={() => onChange(qty - 1)} aria-label="إنقاص الكمية">
+      <button type="button" className={`${box} grid place-items-center rounded-btn hover:bg-brand/5`} onClick={() => onChange(qty - 1)} aria-label="إنقاص الكمية">
         <MinusIcon width={18} height={18} />
       </button>
     </div>
@@ -91,12 +91,18 @@ export function Spinner({ label = 'جارٍ التحميل…' }: { label?: stri
   );
 }
 
-export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+export function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string | null; children: ReactNode }) {
   return (
-    <label className="block">
+    <label className="block" data-invalid={error ? 'true' : undefined}>
       <span className="mb-1.5 block text-sm font-medium">{label}</span>
       {children}
-      {hint && <span className="mt-1 block text-xs text-muted">{hint}</span>}
+      {error ? (
+        <span className="mt-1 block text-xs font-semibold text-danger" role="alert">
+          {error}
+        </span>
+      ) : (
+        hint && <span className="mt-1 block text-xs text-muted">{hint}</span>
+      )}
     </label>
   );
 }

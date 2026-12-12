@@ -9,6 +9,7 @@ import { shrinkImage } from '../lib/image';
 import { confirmAction, haptic } from '../lib/telegram';
 import { Toggle } from './Toggle';
 import type { Product } from '../types';
+import { aiUsable, useComboStatus } from './combo/useCombo';
 
 const EMPTY = { name: '', price: '', oldPrice: '', description: '', categoryId: '', images: [] as string[], available: true };
 
@@ -22,6 +23,24 @@ export function ProductForm() {
   const [uploading, setUploading] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const combo = useComboStatus();
+  const [writing, setWriting] = useState(false);
+
+  /** Built-in add-on: short Arabic description by Workers AI (no key), from the name, category and what is already typed. */
+  async function writeDescription() {
+    setWriting(true);
+    setError(null);
+    try {
+      const { description } = await api<{ description: string }>('/admin/combo/describe', {
+        json: { name: form.name, categoryId: form.categoryId ? Number(form.categoryId) : null, notes: form.description },
+      });
+      set('description', description);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setWriting(false);
+    }
+  }
 
   useEffect(() => {
     if (isNew) return;
@@ -162,9 +181,14 @@ export function ProductForm() {
           ))}
         </select>
       </Field>
-      <Field label="الوصف">
+      <Field label="الوصف" hint={aiUsable(combo) ? 'اكتب كلمات مفتاحية (المكونات، الحجم) ثم اضغط «اكتب الوصف» ليصوغها الذكاء الاصطناعي.' : undefined}>
         <textarea className="field min-h-28" value={form.description} onChange={(e) => set('description', e.target.value)} maxLength={2000} />
       </Field>
+      {aiUsable(combo) && (
+        <Button type="button" variant="plain" busy={writing} disabled={form.name.trim().length < 2} onClick={writeDescription} className="-mt-2">
+          اكتب الوصف بالذكاء الاصطناعي
+        </Button>
+      )}
       <div className="flex items-center justify-between card px-4 py-3">
         <span className="font-semibold">متاح للطلب</span>
         <Toggle checked={form.available} onChange={(v) => set('available', v)} label={form.available ? 'متاح' : 'نفد'} />

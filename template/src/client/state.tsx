@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api, setToken } from './lib/api';
 import { inTelegram, tg } from './lib/telegram';
-import { applyBrand } from './lib/theme';
+import { applyIcon, applyTheme } from './lib/theme';
+import { imageUrl } from './lib/format';
 import type { Product, StoreData } from './types';
 
 interface Session {
@@ -54,7 +55,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     api<StoreData>('/store')
       .then((next) => {
         setData(next);
-        applyBrand(next.store.color);
+        applyTheme(next.store);
+        applyIcon(next.store.icon ? imageUrl(next.store.icon) : null);
         document.title = next.store.name;
       })
       .catch((error) => setLoadError(error.message));

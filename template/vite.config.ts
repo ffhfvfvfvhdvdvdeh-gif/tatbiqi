@@ -19,7 +19,10 @@ function stampServiceWorker(): Plugin {
 }
 
 // The Cloudflare plugin runs the Worker (API + D1 + KV) inside `npm run dev`, exactly like production.
-export default defineConfig({
-  plugins: [react(), tailwindcss(), cloudflare(), stampServiceWorker()],
+// Workers AI only exists on Cloudflare, so plain `npm run dev` stays offline (no login needed; AI features use their
+// no-AI fallback, or fake answers with AI_MOCK=1 in .dev.vars). `npm run dev:ai` (vite --mode ai) calls the real
+// Workers AI from your PC after `npx wrangler login` (it uses the free daily allocation of that account).
+export default defineConfig(({ mode }) => ({
+  plugins: [react(), tailwindcss(), cloudflare({ remoteBindings: mode === 'ai' || process.env.AI_REMOTE === '1' }), stampServiceWorker()],
   server: { port: 5174, strictPort: true },
-});
+}));

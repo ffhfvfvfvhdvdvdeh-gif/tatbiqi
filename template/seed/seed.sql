@@ -1,12 +1,18 @@
 -- Demo store so the app has something to show on first run. Safe to run twice.
 -- The AI replaces this file with demo data that matches the user's own idea.
 -- Pictures come from public/demo (drawn by scripts/demo-art.py); replace them from the dashboard.
-INSERT OR IGNORE INTO settings (id, name, tagline, logo_key, color, currency, delivery_fee, free_shipping_over, announcement, whatsapp, transfer_info, is_open)
+-- The bar is "auto": the announcement text + a free-delivery sentence that follows the settings (0 = free for every order).
+INSERT OR IGNORE INTO settings (id, name, tagline, logo_key, color, currency, delivery_fee, free_shipping_over, announcement, whatsapp, transfer_info, is_open,
+                                color2, bg_color, text_color, font, button_style, footer_text, socials, city_fees,
+                                free_shipping_enabled, announcement_enabled, announcement_mode, referral)
 VALUES (1, 'بيت البن', 'محمصة مختصة، نحمّص طلبك كل أسبوع', '/brand/mark.svg', '#0f5c4d', 'ر.س', 25, 199,
-        'توصيل لجميع مدن المملكة، والشحن مجاني للطلبات فوق 199 ر.س', '',
+        'توصيل لجميع مدن المملكة', '',
         'تحويل بنكي إلى مصرف الراجحي
 الآيبان: SA00 0000 0000 0000 0000 0000
-باسم: مؤسسة بيت البن (غيّر هذه البيانات من الإعدادات)', 1);
+باسم: مؤسسة بيت البن (غيّر هذه البيانات من الإعدادات)', 1,
+        '#16181c', '#f5f5f6', '#1d1f24', 'plex', 'rounded', '', '{}', '[]',
+        1, 1, 'auto',
+        '{"enabled":true,"friendKind":"percent","friendValue":10,"rewardKind":"fixed","rewardValue":20,"minOrder":100,"rewardDays":60}');
 
 INSERT OR IGNORE INTO categories (id, name, image_key, sort) VALUES
   (1, 'قهوة مختصة', '/demo/cat-beans.svg', 0),
@@ -31,3 +37,10 @@ INSERT OR IGNORE INTO banners (id, image_key, title, subtitle, button_text, link
   (1, '/demo/banner-roast.svg', 'تحميص هذا الأسبوع', 'إثيوبي يرغاتشيفي بنكهة الياسمين والليمون', 'اطلبه الآن', '/p/1', 0),
   (2, '/demo/banner-saudi.svg', 'قهوتك السعودية كل صباح', 'شقراء بالهيل والزعفران، جاهزة للدلة', 'تسوّق القهوة السعودية', '/c/2', 1),
   (3, '/demo/banner-gift.svg', 'بكج التذوق بخصم 13%', 'ثلاثة أكياس مختارة في علبة هدية', 'اكتشف البكج', '/p/11', 2);
+
+-- Promotions demo (v3): a weekend sale, PAUSED (switch it on in «العروض»), and one promo code.
+INSERT OR IGNORE INTO promotions (id, name, kind, value, scope, target_ids, starts_at, ends_at, recurring, status, show_banner, show_countdown, banner_text) VALUES
+  (1, 'تخفيض الويكاند', 'percent', 10, 'categories', '[1]', NULL, NULL, 'fri_sun', 'paused', 1, 1, 'على القهوة المختصة، من الجمعة للأحد');
+-- SALE10: -10% from 150 ر.س, 100 uses in total, once per customer, until 2027-01-31 23:59 UTC.
+INSERT OR IGNORE INTO promo_codes (id, code, kind, value, min_order, max_uses, once_per_customer, starts_at, expires_at, status, source, note) VALUES
+  (1, 'SALE10', 'percent', 10, 150, 100, 1, NULL, 1801439940, 'active', 'owner', 'كود تجريبي');

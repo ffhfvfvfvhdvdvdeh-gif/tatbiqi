@@ -23,7 +23,43 @@ export const settings = sqliteTable('settings', {
   // Bank or wallet details shown at checkout. Empty means "transfer" is not offered.
   transferInfo: text('transfer_info').notNull().default(''),
   isOpen: integer('is_open', { mode: 'boolean' }).notNull().default(true),
+
+  // ---- v3: look and feel (applied live, no redeploy) ----
+  /** Secondary colour: footer, banner overlay, dark accents. */
+  color2: text('color2').notNull().default('#16181c'),
+  bgColor: text('bg_color').notNull().default('#f5f5f6'),
+  textColor: text('text_color').notNull().default('#1d1f24'),
+  /** plex | cairo | tajawal | almarai (all bundled, Arabic-safe). */
+  font: text('font').notNull().default('plex'),
+  /** rounded | pill | square */
+  buttonStyle: text('button_style').notNull().default('rounded'),
+  /** Square app icon / favicon (img_… in KV). Empty = the bundled icons. */
+  iconKey: text('icon_key'),
+  footerText: text('footer_text').notNull().default(''),
+  /** {"instagram":"…","facebook":"…","tiktok":"…","youtube":"…","telegram":"…"} full links. */
+  socials: text('socials', { mode: 'json' }).$type<Record<string, string>>().notNull().default(sql`'{}'`),
+  /** [{"city":"القنيطرة","fee":0}] overrides deliveryFee for that city. */
+  cityFees: text('city_fees', { mode: 'json' }).$type<{ city: string; fee: number }[]>().notNull().default(sql`'[]'`),
+  /** Free shipping offer on/off. With it on, freeShippingOver 0 = free delivery for every order. */
+  freeShippingEnabled: integer('free_shipping_enabled', { mode: 'boolean' }).notNull().default(true),
+  announcementEnabled: integer('announcement_enabled', { mode: 'boolean' }).notNull().default(true),
+  /** auto = owner text + delivery sentence that follows the settings; custom = owner text only. */
+  announcementMode: text('announcement_mode', { enum: ['auto', 'custom'] }).notNull().default('custom'),
+  /** Referral programme: {"enabled":true,"friendKind":"percent","friendValue":10,"rewardKind":"fixed","rewardValue":20,"minOrder":0,"rewardDays":60} */
+  referral: text('referral', { mode: 'json' }).$type<ReferralConfig>().notNull().default(sql`'{}'`),
 });
+
+export interface ReferralConfig {
+  enabled?: boolean;
+  friendKind?: 'percent' | 'fixed';
+  friendValue?: number;
+  rewardKind?: 'percent' | 'fixed';
+  rewardValue?: number;
+  /** Minimum order for the friend's code and the reward code. */
+  minOrder?: number;
+  /** How long a reward code stays valid. */
+  rewardDays?: number;
+}
 
 export const categories = sqliteTable('categories', {
   id: integer('id').primaryKey({ autoIncrement: true }),
@@ -91,12 +127,26 @@ export const orders = sqliteTable(
     name: text('name').notNull(),
     phone: text('phone').notNull(),
     address: text('address').notNull(),
+    // Chosen from the checkout list (or typed after «أخرى»). Empty for orders placed before it existed:
+    // the stats page then infers the city from the address text.
+    city: text('city').notNull().default(''),
     notes: text('notes').notNull().default(''),
     payment: text('payment', { enum: ['cod', 'transfer'] }).notNull(),
     receiptKey: text('receipt_key'),
     subtotal: integer('subtotal').notNull(),
     deliveryFee: integer('delivery_fee').notNull(),
     total: integer('total').notNull(),
+    // v3 promotions: what was applied, copied at order time (the sale or code may be deleted later).
+    promoId: integer('promo_id'),
+    promoName: text('promo_name').notNull().default(''),
+    /** Saved by the timed sale: sum of (normal price - sale price) × qty. Already inside subtotal. */
+    promoDiscount: integer('promo_discount').notNull().default(0),
+    codeId: integer('code_id'),
+    code: text('code').notNull().default(''),
+    /** Taken off by the code: total = subtotal - codeDiscount + deliveryFee. */
+    codeDiscount: integer('code_discount').notNull().default(0),
+    /** Reward code created for the referrer once this (friend's) order was confirmed. */
+    rewardCodeId: integer('reward_code_id'),
     createdAt: timestamp('created_at'),
     updatedAt: timestamp('updated_at'),
   },
@@ -117,4 +167,69 @@ export const orderItems = sqliteTable(
     qty: integer('qty').notNull(),
   },
   (t) => [index('order_items_order_idx').on(t.orderId)],
+);
+
+// ---------------------------------------------------------------- v3: promotions
+
+/** Timed sales: Black Friday, weekend sale… Prices on the shop drop while one runs. */
+export const promotions = sqliteTable('promotions', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull(),
+  kind: text('kind', { enum: ['percent', 'fixed'] }).notNull(),
+  value: integer('value').notNull(),
+  scope: text('scope', { enum: ['all', 'categories', 'products'] }).notNull().default('all'),
+  targetIds: text('target_ids', { mode: 'json' }).$type<number[]>().notNull().default(sql`'[]'`),
+  startsAt: integer('starts_at'),
+  endsAt: integer('ends_at'),
+  recurring: text('recurring', { enum: ['none', 'sat_sun', 'fri_sun'] }).notNull().default('none'),
+  status: text('status', { enum: ['active', 'paused'] }).notNull().default('active'),
+  showBanner: integer('show_banner', { mode: 'boolean' }).notNull().default(true),
+  showCountdown: integer('show_countdown', { mode: 'boolean' }).notNull().default(true),
+  bannerText: text('banner_text').notNull().default(''),
+  createdAt: timestamp('created_at'),
+});
+
+/** Promo codes typed at checkout: the owner's (HANAE10), personal referral codes and reward codes. */
+export const promoCodes = sqliteTable(
+  'promo_codes',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    code: text('code').notNull().unique(),
+    kind: text('kind', { enum: ['percent', 'fixed'] }).notNull(),
+    value: integer('value').notNull(),
+    minOrder: integer('min_order').notNull().default(0),
+    /** null = unlimited */
+    maxUses: integer('max_uses'),
+    oncePerCustomer: integer('once_per_customer', { mode: 'boolean' }).notNull().default(true),
+    startsAt: integer('starts_at'),
+    expiresAt: integer('expires_at'),
+    status: text('status', { enum: ['active', 'paused'] }).notNull().default('active'),
+    source: text('source', { enum: ['owner', 'referral', 'reward'] }).notNull().default('owner'),
+    /** referral: the referrer's phone key; reward: the only phone allowed to use it. */
+    ownerKey: text('owner_key'),
+    ownerName: text('owner_name').notNull().default(''),
+    /** Telegram chat of the referrer, to tell them about their reward. */
+    ownerChatId: text('owner_chat_id'),
+    note: text('note').notNull().default(''),
+    createdAt: timestamp('created_at'),
+  },
+  (t) => [index('promo_codes_owner_idx').on(t.ownerKey)],
+);
+
+/** One row per order that used a code (cancelled orders stop counting towards the limits). */
+export const codeRedemptions = sqliteTable(
+  'code_redemptions',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    codeId: integer('code_id')
+      .notNull()
+      .references(() => promoCodes.id, { onDelete: 'cascade' }),
+    orderId: integer('order_id')
+      .notNull()
+      .references(() => orders.id, { onDelete: 'cascade' }),
+    customerKey: text('customer_key').notNull(),
+    discount: integer('discount').notNull(),
+    createdAt: timestamp('created_at'),
+  },
+  (t) => [index('code_redemptions_code_idx').on(t.codeId), index('code_redemptions_customer_idx').on(t.customerKey)],
 );

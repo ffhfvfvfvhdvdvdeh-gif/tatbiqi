@@ -6,6 +6,7 @@
   "scripts": {
     "setup": "node scripts/init-local.mjs && npm run db:migrate:local && npm run db:seed:local",
     "dev": "vite",
+    "dev:ai": "vite --mode ai",
     "build": "tsc -b && vite build",
     "deploy": "npm run build && wrangler deploy",
     "db:generate": "drizzle-kit generate",
@@ -13,16 +14,25 @@
     "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
     "db:seed:local": "wrangler d1 execute DB --local --file=seed/seed.sql",
     "db:seed:remote": "wrangler d1 execute DB --remote --file=seed/seed.sql",
+    "demo:orders": "node scripts/demo-orders.mjs",
+    "demo:orders:clear": "node scripts/demo-orders.mjs --clear",
     "bot:check": "node scripts/bot-check.mjs",
     "secrets:push": "node scripts/push-secrets.mjs",
     "bot:setup": "node scripts/setup-bot.mjs",
     "icons": "node scripts/pwa-icons.mjs",
-    "typecheck": "tsc -b"
+    "typecheck": "tsc -b",
+    "test": "node --test tests/*.test.ts",
+    "test:py": "python3 -m unittest discover -s tests -p 'test_*.py'",
+    "menu:import": "python3 tools/import_menu.py"
   },
   "dependencies": {
+    "@fontsource/almarai": "^5.3.1",
+    "@fontsource/cairo": "^5.3.1",
     "@fontsource/ibm-plex-sans-arabic": "^5.3.0",
+    "@fontsource/tajawal": "^5.3.1",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.13",
+    "qrcode-generator": "^2.0.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router": "^8.5.0"

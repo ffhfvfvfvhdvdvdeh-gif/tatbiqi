@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type ComponentType, type SVGProps } f
 import { Link, NavLink, Route, Routes, useLocation } from 'react-router';
 import { useApp } from '../state';
 import { Spinner } from '../components/ui';
-import { BoxIcon, CloseIcon, GearIcon, GridIcon, ImageIcon, LayersIcon, LogoutIcon, MenuIcon, PanelIcon, ReceiptIcon, StoreIcon } from '../components/icons';
+import { BoxIcon, ChartIcon, CloseIcon, GearIcon, GridIcon, ImageIcon, ImportIcon, LayersIcon, LogoutIcon, MenuIcon, PanelIcon, PlugIcon, ReceiptIcon, StoreIcon, TagIcon } from '../components/icons';
 import { api } from '../lib/api';
 import { imageUrl } from '../lib/format';
 import { StatsContext, type Stats } from './stats';
@@ -16,6 +16,10 @@ import { ProductForm } from './ProductForm';
 import { CategoriesPage } from './CategoriesPage';
 import { SettingsPage } from './SettingsPage';
 import { BannersPage } from './BannersPage';
+import { ImportPage } from './combo/ImportPage';
+import { AddonsPage } from './combo/AddonsPage';
+import { StatsPage } from './stats/StatsPage';
+import { PromotionsPage } from './PromotionsPage';
 
 type Access = 'checking' | 'in' | 'out' | 'denied';
 
@@ -101,9 +105,13 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
   const items: NavItem[] = [
     { to: '/admin', label: 'الرئيسية', icon: GridIcon, end: true },
     { to: '/admin/orders', label: 'الطلبات', icon: ReceiptIcon, badge: stats?.byStatus.new },
+    { to: '/admin/stats', label: 'الإحصائيات', icon: ChartIcon },
     { to: '/admin/products', label: 'المنتجات', icon: BoxIcon },
+    { to: '/admin/promos', label: 'العروض', icon: TagIcon },
     { to: '/admin/categories', label: 'الأقسام', icon: LayersIcon },
     { to: '/admin/banners', label: 'البنرات', icon: ImageIcon },
+    { to: '/admin/import', label: 'استيراد المنيو', icon: ImportIcon },
+    { to: '/admin/addons', label: 'الإضافات', icon: PlugIcon },
     { to: '/admin/settings', label: 'الإعدادات', icon: GearIcon },
   ];
   const current = [...items].reverse().find((item) => (item.end ? pathname === item.to || pathname === `${item.to}/` : pathname.startsWith(item.to)));
@@ -173,6 +181,10 @@ function Dashboard({ onSignedOut }: { onSignedOut: () => void }) {
               <Route path="categories" element={<CategoriesPage />} />
               <Route path="banners" element={<BannersPage />} />
               <Route path="settings" element={<SettingsPage />} />
+              <Route path="import" element={<ImportPage />} />
+              <Route path="addons" element={<AddonsPage />} />
+              <Route path="stats" element={<StatsPage />} />
+              <Route path="promos" element={<PromotionsPage />} />
               <Route path="login" element={<Overview />} />
             </Routes>
           </main>

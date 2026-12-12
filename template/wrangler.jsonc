@@ -10,7 +10,7 @@
     // Any path that is not a file gets index.html, so React handles /cart, /admin/... itself.
     "not_found_handling": "single-page-application",
     // These paths reach the Worker first; everything else is served straight from the built files.
-    "run_worker_first": ["/api/*", "/bot/*", "/img/*", "/p/*", "/manifest.webmanifest"]
+    "run_worker_first": ["/api/*", "/bot/*", "/img/*", "/p/*", "/tv", "/tv/*", "/manifest.webmanifest"]
   },
   "d1_databases": [
     {
@@ -29,9 +29,31 @@
       "id": "00000000000000000000000000000000"
     }
   ],
+  // Cloudflare Workers AI: menu text/photo -> products, product descriptions, voice notes -> text, stats summary.
+  // No API key and nothing for the shop owner to set up: it uses the account the shop is deployed on
+  // (free: 10,000 Neurons per day, resets 00:00 UTC; every feature falls back to a no-AI path when it runs out).
+  // Local `npm run dev` does not reach it (offline); `npm run dev:ai` does, after `npx wrangler login`.
+  // "remote": true only tells local dev that this binding lives on Cloudflare (no effect on deploy).
+  "ai": { "binding": "AI", "remote": true },
   "vars": {
     // The bot's username without @, used for "follow your order on Telegram" links.
-    "BOT_USERNAME": ""
+    "BOT_USERNAME": "",
+    // ---- Built-in add-ons (docs/6-combo.md): all ON, zero setup. Optional override keys are SECRETS, never here. ----
+    // Workers AI models (change only if Cloudflare retires one: https://developers.cloudflare.com/workers-ai/models/).
+    "AI_TEXT_MODEL": "@cf/google/gemma-4-26b-a4b-it",
+    "AI_VISION_MODEL": "@cf/google/gemma-4-26b-a4b-it",
+    "AI_STT_MODEL": "@cf/openai/whisper-large-v3-turbo",
+    // Time zone for order dates sent to the spreadsheet webhook, e.g. "Africa/Casablanca", "Asia/Riyadh". Empty = UTC.
+    "SHOP_TIMEZONE": "",
+    // Optional advanced overrides (not needed): "1" = also send status changes to an ORDERS_WEBHOOK_URL.
+    "ORDERS_WEBHOOK_STATUS_UPDATES": "",
+    "CAIMEX_BASE_URL": "https://api.caimex.ai/v1",
+    "CAIMEX_MODEL": "caimex/auto",
+    "COHERE_TRANSCRIBE_MODEL": "cohere-transcribe-2.0",
+    // Voice-note language for Whisper (and the optional Cohere key): "ar" for Arabic/Darija, or "auto".
+    "COHERE_LANGUAGE": "ar",
+    // Telegram chat/group id that receives voice notes. Empty = the owners in ADMIN_IDS.
+    "OWNER_CHAT_ID": ""
   },
   "observability": { "enabled": true }
 }

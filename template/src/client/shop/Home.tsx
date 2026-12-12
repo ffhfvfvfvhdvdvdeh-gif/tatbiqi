@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useApp } from '../state';
 import { BankIcon, CashIcon, ShieldIcon, TruckIcon } from '../components/icons';
-import { imageUrl, money } from '../lib/format';
+import { deliveryLine, imageUrl } from '../lib/format';
 import { ProductRail } from './ProductCard';
 import { InstallBanner } from './InstallApp';
 import type { Banner } from '../types';
@@ -138,15 +138,7 @@ function Features() {
   const { data } = useApp();
   const { store } = data!;
   const items = [
-    {
-      icon: TruckIcon,
-      title: store.freeShippingOver ? 'شحن مجاني' : store.deliveryFee ? 'توصيل سريع' : 'توصيل مجاني',
-      text: store.freeShippingOver
-        ? `للطلبات فوق ${money(store.freeShippingOver, store.currency)}`
-        : store.deliveryFee
-          ? `رسوم التوصيل ${money(store.deliveryFee, store.currency)}`
-          : 'لكل الطلبات',
-    },
+    { icon: TruckIcon, ...deliveryLine(store) },
     { icon: CashIcon, title: 'الدفع عند الاستلام', text: 'ادفع عند وصول طلبك' },
     ...(store.transferInfo ? [{ icon: BankIcon, title: 'تحويل بنكي', text: 'حوّل وأرفق الإيصال' }] : []),
     { icon: ShieldIcon, title: 'طلب آمن', text: 'نتابع طلبك حتى يصلك' },

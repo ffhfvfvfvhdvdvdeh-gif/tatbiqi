@@ -19,6 +19,8 @@ Anything with **people who come back** and **an owner who manages things**:
 - **Large videos**: storing many videos needs Cloudflare R2, which asks for a card on file. Offer YouTube unlisted links or Telegram channel posts.
 - **Your own domain** (`.com`): optional, ~10 USD/year. The free address is `name.account.workers.dev`.
 - **Sending SMS/emails** needs a paid provider; Telegram bot messages are free and already built in.
+- **Built-in add-ons, ON with zero setup** (`6-combo.md`): stats page with Excel/CSV export of orders, AI product descriptions and menu text/photo → products, voice notes → text, TV menu `/tv`, city at checkout. AI is Cloudflare Workers AI on the same account (no key): free 10,000 Neurons/day (resets 00:00 UTC; roughly several hundred descriptions/summaries or ~200 min of voice), with no-AI fallbacks; Darija transcription and menu-photo prices are not guaranteed. Put the ones that fit in the plan as included, and never ask the owner for an account or key. Google Sheets/Caimex/Cohere are optional seller-only overrides, not plan items.
+- **Built-in shop tools (v3)**: «الإعدادات» in 5 tabs (live colours/font/logo/icon, per-city delivery fees, free-shipping switch where 0 = free for all, auto/custom announcement bar) and «العروض» (timed sales like Black Friday or every weekend with countdown, promo codes, referral programme). List them in the plan when the idea sells something; skip what does not fit.
 - **Heavy traffic**: the free plan handles ~100,000 requests per day, plenty for a small business.
 
 ## How to write the plan

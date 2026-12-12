@@ -2,6 +2,8 @@
 
 Run everything inside `projects/<slug>`. Tell the user one short line per step.
 
+If you ran `npm run demo:orders` for the local review, it only touched the local database; nothing to undo for the live shop (`npm run demo:orders:clear` cleans the local one).
+
 ## 1. Verify the accounts
 
 ```bash
@@ -29,6 +31,8 @@ npm run db:migrate:remote
 npm run db:seed:remote     # demo data; skip if the user wants to start empty
 ```
 
+`db:migrate:remote` applies all of `drizzle/`, including `0002_promotions_theme.sql` (v3: promotions, codes, referral, theme, delivery switch).
+
 ## 4. Deploy
 
 ```bash
@@ -46,6 +50,7 @@ npm run secrets:push       # SESSION_SECRET (new), BOT_TOKEN, WEBHOOK_SECRET, AD
 ```
 
 `DEV_LOGIN` is never sent: the one-click login exists only on the user's computer.
+The built-in add-ons need **no secret**: Workers AI comes from the `"ai"` binding in `wrangler.jsonc` and is live as soon as the Worker is deployed. Never ask the user for a key. The same command pushes the optional advanced overrides (`ORDERS_WEBHOOK_URL`, `ORDERS_WEBHOOK_SECRET`, `CAIMEX_API_KEY`, `COHERE_API_KEY`) **only if** the seller filled them in `.dev.vars`; normally they are empty and skipped. `AI_MOCK` is never pushed. See `6-combo.md`.
 
 ## 6. Connect the bot
 
@@ -60,9 +65,14 @@ Sets the webhook (with the secret), the «افتح» button for everyone and the
 - `curl` the address and `/api/store` → 200, and `/manifest.webmanifest` → JSON with the right name.
 - A POST to `/bot/webhook` without the secret → 403.
 - `/api/auth/dev-login` (POST) on the live site → 404.
+- `/tv` → 200 (the TV menu board; it needs no key).
+- «العروض» loads; a test code applies at checkout; the announcement bar matches the delivery settings.
+- Built-in add-ons (no user action): dashboard → «الإضافات», then a product → «اكتب الوصف بالذكاء الاصطناعي» → a description appears and the AI line reads «خدامة». This is the first real Workers AI call: if it fails, the shop still works (fallbacks); check `npx wrangler tail` and the model names in `wrangler.jsonc`, see `6-combo.md`. `/admin/stats` loads and the Excel export downloads.
 
 Then send the final message from `AGENTS.md` and ask the user to try it in Telegram: Start, the dashboard button, and an order from another account (the owner gets a «طلب جديد» message with confirm/cancel buttons).
 
 ## Later updates
 
 Edit → `npm run deploy`. If the schema changed: `npm run db:generate` → `npm run db:migrate:remote` → `npm run deploy`. Never re-run `db:seed:remote` on a store with real data.
+
+A store deployed before v3: `npm run db:migrate:remote` (applies `0002` only, deletes nothing) → `npm run deploy`. A v2 free-shipping threshold of 0 (= no offer) becomes the free-shipping switch **off**; tell the owner to switch it on in «الإعدادات» → «التوصيل والإعلان» if they want it.

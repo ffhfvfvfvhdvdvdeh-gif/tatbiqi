@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useApp } from '../state';
 import { Button, Notice, Spinner } from '../components/ui';
-import { BagIcon, CheckIcon, CloseIcon, MenuIcon, ReceiptIcon, SearchIcon, WhatsAppIcon } from '../components/icons';
+import { BagIcon, CheckIcon, ClockIcon, CloseIcon, MenuIcon, ReceiptIcon, SearchIcon, TagIcon, WhatsAppIcon } from '../components/icons';
 import { imageUrl, money } from '../lib/format';
 import { savedOrders } from '../lib/myOrders';
 import { useOnline } from '../lib/install';
@@ -26,8 +26,9 @@ export function ShopLayout() {
 
   return (
     <div className="flex min-h-dvh flex-col">
+      {/* Computed by the server from the settings: follows the free-delivery threshold live (0 = free for all). */}
       {data.store.announcement && (
-        <p className="bg-brand px-4 py-2 text-center text-[13px] font-medium text-on-brand">{data.store.announcement}</p>
+        <p className="bg-brand px-4 py-2 text-center text-[13px] font-medium text-on-brand" data-testid="announcement">{data.store.announcement}</p>
       )}
       {!online && (
         <p className="bg-ink px-4 py-2 text-center text-[13px] text-white" role="status">
@@ -35,6 +36,7 @@ export function ShopLayout() {
         </p>
       )}
       <Header />
+      <SaleStrips />
       {session.error && (
         <div className="mx-auto w-full max-w-6xl px-4 pt-3">
           <Notice tone="error">{session.error}. يمكنك الطلب كزائر.</Notice>
@@ -207,11 +209,12 @@ function Footer() {
   const { data } = useApp();
   const { store, categories } = data!;
   return (
-    <footer className="mt-12 bg-[#16181c] text-white/75">
+    <footer className="mt-12 bg-secondary text-on-secondary/75">
       <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:grid-cols-2 lg:grid-cols-4">
         <div>
-          <p className="text-lg font-bold text-white">{store.name}</p>
+          <p className="text-lg font-bold text-on-secondary">{store.name}</p>
           {store.tagline && <p className="mt-2 max-w-[32ch] text-sm leading-relaxed">{store.tagline}</p>}
+          <Socials socials={store.socials} />
         </div>
         <FooterList title="الأقسام" links={categories.map((c) => ({ to: `/c/${c.id}`, label: c.name }))} />
         <FooterList
@@ -223,33 +226,111 @@ function Footer() {
           ]}
         />
         <div>
-          <p className="mb-3 font-semibold text-white">طرق الدفع</p>
+          <p className="mb-3 font-semibold text-on-secondary">طرق الدفع</p>
           <div className="flex flex-wrap gap-2 text-sm">
             <span className="rounded-lg bg-white/10 px-3 py-1.5">الدفع عند الاستلام</span>
             {store.transferInfo && <span className="rounded-lg bg-white/10 px-3 py-1.5">تحويل بنكي</span>}
           </div>
         </div>
       </div>
-      <p className="border-t border-white/10 py-4 text-center text-xs text-white/50">
-        © {new Date().getFullYear()} {store.name}. جميع الحقوق محفوظة.
+      <p className="border-t border-white/10 py-4 text-center text-xs text-on-secondary/50">
+        {store.footerText || `© ${new Date().getFullYear()} ${store.name}. جميع الحقوق محفوظة.`}
       </p>
     </footer>
+  );
+}
+
+const SOCIAL_LABELS: Record<string, string> = { instagram: 'Instagram', facebook: 'Facebook', tiktok: 'TikTok', youtube: 'YouTube', telegram: 'Telegram' };
+
+function Socials({ socials }: { socials: Record<string, string> }) {
+  const links = Object.entries(socials ?? {}).filter(([key, url]) => SOCIAL_LABELS[key] && /^https:\/\//.test(url));
+  if (!links.length) return null;
+  return (
+    <ul className="mt-4 flex flex-wrap gap-2" aria-label="حساباتنا">
+      {links.map(([key, url]) => (
+        <li key={key}>
+          <a href={url} target="_blank" rel="noopener" dir="ltr" className="inline-block rounded-lg bg-on-secondary/10 px-3 py-1.5 text-xs font-semibold hover:bg-on-secondary/20">
+            {SOCIAL_LABELS[key]}
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Running timed sales (Black Friday, weekend…) with an optional live countdown. */
+function SaleStrips() {
+  const { data, reload } = useApp();
+  const sales = data!.sales;
+  // The device clock may be off: count from the server's time.
+  const [skew] = useState(() => data!.serverNow - Math.floor(Date.now() / 1000));
+  const [now, setNow] = useState(() => Math.floor(Date.now() / 1000) + skew);
+  const needsTick = sales.some((s) => s.endsAt);
+  useEffect(() => {
+    if (!needsTick) return;
+    const timer = setInterval(() => setNow(Math.floor(Date.now() / 1000) + skew), 1000);
+    return () => clearInterval(timer);
+  }, [needsTick, skew]);
+  // When a sale ends while the page is open, fetch the normal prices again.
+  const ended = sales.some((s) => s.endsAt && s.endsAt <= now);
+  useEffect(() => {
+    if (ended) reload();
+  }, [ended, reload]);
+  if (!sales.length) return null;
+  return (
+    <div className="border-b border-line bg-card">
+      {sales.map((sale) => (
+        <div key={sale.id} className="mx-auto flex max-w-6xl flex-wrap items-center justify-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm" role="status">
+          <span className="flex items-center gap-1.5 font-bold text-sale">
+            <TagIcon width={18} height={18} /> {sale.name}
+          </span>
+          <bdi dir="ltr" className="rounded-md bg-sale px-2 py-0.5 text-xs font-bold text-white">{sale.label}</bdi>
+          {sale.text && <span className="text-ink/80">{sale.text}</span>}
+          {sale.endsAt && sale.endsAt > now && <Countdown seconds={sale.endsAt - now} />}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Countdown({ seconds }: { seconds: number }) {
+  const d = Math.floor(seconds / 86400);
+  const h = Math.floor((seconds % 86400) / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = seconds % 60;
+  const cell = (n: number, label: string) => (
+    <span className="flex items-baseline gap-0.5">
+      <span className="price min-w-6 rounded bg-ink px-1 text-center text-white">{String(n).padStart(2, '0')}</span>
+      <span className="text-[11px] text-muted">{label}</span>
+    </span>
+  );
+  return (
+    <span className="flex items-center gap-1.5" aria-label={`باقي ${d} يوم و ${h} ساعة و ${m} دقيقة`} data-testid="countdown">
+      <ClockIcon width={16} height={16} className="text-muted" />
+      <span className="text-xs text-muted">كيسالي من بعد</span>
+      <span className="flex items-center gap-1">
+        {d > 0 && cell(d, 'ي')}
+        {cell(h, 'س')}
+        {cell(m, 'د')}
+        {cell(s, 'ث')}
+      </span>
+    </span>
   );
 }
 
 function FooterList({ title, links }: { title: string; links: { to?: string; href?: string; label: string }[] }) {
   return (
     <div>
-      <p className="mb-3 font-semibold text-white">{title}</p>
+      <p className="mb-3 font-semibold text-on-secondary">{title}</p>
       <ul className="space-y-2 text-sm">
         {links.map((link) => (
           <li key={link.label}>
             {link.href ? (
-              <a href={link.href} target="_blank" rel="noopener" className="hover:text-white">
+              <a href={link.href} target="_blank" rel="noopener" className="hover:text-on-secondary">
                 {link.label}
               </a>
             ) : (
-              <Link to={link.to!} className="hover:text-white">
+              <Link to={link.to!} className="hover:text-on-secondary">
                 {link.label}
               </Link>
             )}

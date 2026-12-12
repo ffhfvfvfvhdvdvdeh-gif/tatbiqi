@@ -1,0 +1,1 @@
+ALTER TABLE `orders` ADD `city` text DEFAULT '' NOT NULL;

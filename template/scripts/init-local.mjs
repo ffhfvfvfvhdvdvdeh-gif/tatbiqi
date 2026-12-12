@@ -18,6 +18,13 @@ if (existsSync(DEV_VARS)) {
       '# Filled in by npm run bot:check:',
       '# ADMIN_IDS=',
       `WEBHOOK_SECRET=${randomBytes(24).toString('hex')}`,
+      '# ---- Built-in add-ons: nothing to set. AI = Workers AI "ai" binding in wrangler.jsonc (no key). ----',
+      '# Local only: fake AI answers to try the AI buttons offline (never set on Cloudflare):',
+      '# AI_MOCK=1',
+      '# ---- Optional advanced overrides (docs/6-combo.md). Never needed; leave empty. ----',
+      '# ORDERS_WEBHOOK_URL=',
+      '# CAIMEX_API_KEY=',
+      '# COHERE_API_KEY=',
       '',
     ].join('\n'),
   );

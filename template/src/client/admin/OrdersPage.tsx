@@ -2,11 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useApp } from '../state';
 import { Notice, Spinner } from '../components/ui';
-import { TelegramIcon } from '../components/icons';
+import { DownloadIcon, TelegramIcon } from '../components/icons';
 import { api } from '../lib/api';
 import { count, ITEMS_WORDS, money, STATUS_LABELS, timeAgo, type OrderStatus } from '../lib/format';
 import { StatusBadge } from './StatusBadge';
 import { useStats } from './stats';
+import { downloadExport } from '../lib/download';
 
 interface Row {
   id: number;
@@ -31,6 +32,18 @@ export function OrdersPage() {
   const setFilter = (f: OrderStatus | 'all') => setParams(f === 'all' ? {} : { status: f }, { replace: true });
   const [rows, setRows] = useState<Row[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState<'xlsx' | 'csv' | null>(null);
+
+  async function exportOrders(format: 'xlsx' | 'csv') {
+    setExporting(format);
+    try {
+      await downloadExport('orders', format, 'all');
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setExporting(null);
+    }
+  }
 
   const load = useCallback(() => {
     const query = filter === 'all' ? '' : `?status=${filter}`;
@@ -58,6 +71,19 @@ export function OrdersPage() {
 
   return (
     <>
+      <div className="mb-3 flex flex-wrap items-center justify-end gap-2">
+        <span className="me-auto text-sm text-muted">كل الطلبات محفوظة هنا. حمّلهم بضغطة:</span>
+        {(['xlsx', 'csv'] as const).map((format) => (
+          <button
+            key={format}
+            onClick={() => exportOrders(format)}
+            disabled={exporting !== null}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-card px-3 py-2 text-sm font-semibold hover:border-ink/30 disabled:opacity-60"
+          >
+            <DownloadIcon width={16} height={16} /> {exporting === format ? '…' : format === 'xlsx' ? 'Excel' : 'CSV'}
+          </button>
+        ))}
+      </div>
       <div className="no-scrollbar -mx-4 mb-4 flex gap-2 overflow-x-auto px-4">
         {FILTERS.map((f) => {
           const n = f === 'all' ? null : stats?.byStatus[f] ?? 0;

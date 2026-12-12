@@ -20,7 +20,7 @@ export function CartPage() {
         </span>
         <h1 className="mt-5 text-xl font-bold">سلتك فارغة</h1>
         <p className="mt-2 text-muted">أضف المنتجات التي تعجبك وأكمل طلبك من هنا.</p>
-        <Link to="/" className="mt-6 inline-flex min-h-12 items-center rounded-xl bg-brand px-6 font-semibold text-on-brand">
+        <Link to="/" className="mt-6 inline-flex min-h-12 items-center rounded-btn bg-brand px-6 font-semibold text-on-brand">
           تصفح المنتجات
         </Link>
       </main>
@@ -32,7 +32,7 @@ export function CartPage() {
       <h1 className="text-2xl font-bold">سلة المشتريات</h1>
       <div className="mt-5 gap-6 lg:grid lg:grid-cols-[1fr_360px]">
         <div className="space-y-4">
-          {store.freeShippingOver > 0 && <FreeShippingBar subtotal={subtotal} />}
+          {store.freeShippingEnabled && store.freeShippingOver > 0 && <FreeShippingBar subtotal={subtotal} />}
           <ul className="card divide-y divide-line">
             {cartLines.map(({ product, qty }) => (
               <li key={product.id} className="flex gap-3 p-3 sm:p-4">

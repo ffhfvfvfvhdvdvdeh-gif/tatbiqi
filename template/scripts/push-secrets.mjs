@@ -19,6 +19,14 @@ const secrets = {
   ADMIN_IDS: vars.ADMIN_IDS,
 };
 
+// Optional advanced overrides (docs/6-combo.md): pushed only when filled in .dev.vars. The built-in add-ons
+// (Workers AI, exports, stats, /tv) need no secret at all.
+const optional = ['ORDERS_WEBHOOK_URL', 'ORDERS_WEBHOOK_SECRET', 'CAIMEX_API_KEY', 'COHERE_API_KEY'];
+for (const name of optional) {
+  if (vars[name]) secrets[name] = vars[name];
+  else console.log(`${name}: not set (optional override, not needed)`);
+}
+
 let failed = false;
 for (const [name, value] of Object.entries(secrets)) {
   if (!value) {

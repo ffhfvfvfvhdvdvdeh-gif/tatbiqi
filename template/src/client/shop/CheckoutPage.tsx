@@ -2,19 +2,23 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { Navigate, useNavigate } from 'react-router';
 import { useApp } from '../state';
 import { Button, Field, Notice, ProductImage } from '../components/ui';
-import { BankIcon, CashIcon, CheckIcon, ImageIcon } from '../components/icons';
+import { BankIcon, CashIcon, CheckIcon, CloseIcon, ImageIcon, TagIcon } from '../components/icons';
 import { deliveryFor, money } from '../lib/format';
 import { api } from '../lib/api';
 import { haptic } from '../lib/telegram';
 import { shrinkImage } from '../lib/image';
 import { rememberOrder } from '../lib/myOrders';
 import { FreeShippingBar } from './CartPage';
+import { forgetPromoCode, savedPromoCode } from '../lib/promoCode';
+import type { Quote } from '../types';
 
-const CITIES = [
+export const CITIES = [
   'الرياض', 'جدة', 'مكة المكرمة', 'المدينة المنورة', 'الدمام', 'الخبر', 'الظهران', 'الأحساء', 'الطائف', 'تبوك',
   'بريدة', 'عنيزة', 'حائل', 'أبها', 'خميس مشيط', 'جازان', 'نجران', 'الباحة', 'الجبيل', 'ينبع', 'القطيف', 'حفر الباطن',
   'سكاكا', 'عرعر', 'القريات', 'الخرج', 'الدوادمي', 'المجمعة',
 ];
+
+const OTHER_CITY = 'أخرى';
 
 /** 05xxxxxxxx / 5xxxxxxxx / 9665xxxxxxxx → +9665xxxxxxxx. Anything else is sent as typed. */
 function normalizePhone(raw: string) {
@@ -31,13 +35,13 @@ export function CheckoutPage() {
   const { data, session, cartLines, subtotal, clearCart } = useApp();
   const navigate = useNavigate();
   const { store } = data!;
-  const delivery = deliveryFor(subtotal, store);
   const savedAddress = session.customer?.address ?? '';
 
   const [name, setName] = useState(session.user?.name ?? '');
   const [phone, setPhone] = useState(displayPhone(session.customer?.phone ?? ''));
   const [useSaved, setUseSaved] = useState(Boolean(savedAddress));
   const [city, setCity] = useState('');
+  const [otherCity, setOtherCity] = useState('');
   const [district, setDistrict] = useState('');
   const [details, setDetails] = useState('');
   const [notes, setNotes] = useState('');
@@ -47,6 +51,38 @@ export function CheckoutPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const placed = useRef(false);
+  // Promo / referral code: typed here, or kept from a shared link (?ref=CODE).
+  const [codeInput, setCodeInput] = useState(savedPromoCode);
+  const [code, setCode] = useState(savedPromoCode);
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [quoting, setQuoting] = useState(false);
+  const chosenCityForQuote = useSaved ? '' : city === OTHER_CITY ? otherCity.trim() : city;
+  const cartKey = cartLines.map(({ product, qty }) => `${product.id}:${qty}`).join(',');
+
+  // The server's own prices: timed sales, the code check and the delivery fee for the chosen city.
+  useEffect(() => {
+    if (!cartKey) return;
+    let live = true;
+    setQuoting(true);
+    const timer = setTimeout(() => {
+      api<{ quote: Quote }>('/quote', {
+        json: {
+          items: cartLines.map(({ product, qty }) => ({ id: product.id, qty })),
+          code,
+          phone: normalizePhone(phone),
+          city: chosenCityForQuote,
+        },
+      })
+        .then((r) => live && setQuote(r.quote))
+        .catch(() => live && setQuote(null))
+        .finally(() => live && setQuoting(false));
+    }, 250);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cartKey, code, chosenCityForQuote, phone.length >= 9 ? normalizePhone(phone) : '']);
 
   useEffect(() => () => void (receiptPreview && URL.revokeObjectURL(receiptPreview)), [receiptPreview]);
 
@@ -61,7 +97,12 @@ export function CheckoutPage() {
 
   // After placing the order the cart empties; don't bounce to the empty cart on the way to the order page.
   if (cartLines.length === 0) return placed.current ? null : <Navigate to="/cart" replace />;
-  const total = subtotal + delivery;
+  // Shown from the server quote; the local rule is only a fallback while it loads (the server decides at the end).
+  const shownSubtotal = quote?.subtotal ?? subtotal;
+  const delivery = quote?.deliveryFee ?? deliveryFor(subtotal, store, chosenCityForQuote);
+  const codeDiscount = quote?.codeDiscount ?? 0;
+  const total = quote?.total ?? subtotal + delivery;
+  const codeError = code ? quote?.codeError ?? null : null;
 
   async function pickReceipt(file: File | undefined) {
     if (!file) return;
@@ -78,8 +119,10 @@ export function CheckoutPage() {
     event.preventDefault();
     setError(null);
     if (!useSaved && !city) return setError('اختر المدينة');
+    const chosenCity = city === OTHER_CITY ? otherCity.trim() : city;
+    if (!useSaved && chosenCity.length < 2) return setError('اكتب اسم المدينة');
     if (payment === 'transfer' && !receipt) return setError('أرفق صورة إيصال التحويل');
-    const address = useSaved ? savedAddress : [city, district && `حي ${district}`, details].filter(Boolean).join('، ');
+    const address = useSaved ? savedAddress : [chosenCity, district && `حي ${district}`, details].filter(Boolean).join('، ');
     setBusy(true);
     const form = new FormData();
     form.set(
@@ -89,8 +132,11 @@ export function CheckoutPage() {
         name,
         phone: normalizePhone(phone),
         address,
+        // Its own field for the owner's stats per city (empty with a saved address: the server reads it from the text).
+        city: useSaved ? '' : chosenCity,
         notes,
         payment,
+        code: codeError ? '' : code,
       }),
     );
     if (payment === 'transfer' && receipt) form.set('receipt', receipt);
@@ -98,6 +144,7 @@ export function CheckoutPage() {
       const { token, id } = await api<{ token: string; id: number }>('/orders', { form });
       haptic('success');
       rememberOrder({ id, token, total, createdAt: Math.floor(Date.now() / 1000) });
+      if (code && !codeError) forgetPromoCode();
       placed.current = true;
       navigate(`/o/${token}?new=1`, { replace: true });
       clearCart();
@@ -153,9 +200,14 @@ export function CheckoutPage() {
                     {CITIES.map((c) => (
                       <option key={c}>{c}</option>
                     ))}
-                    <option value="مدينة أخرى">مدينة أخرى (اكتبها في العنوان)</option>
+                    <option value={OTHER_CITY}>أخرى</option>
                   </select>
                 </Field>
+                {city === OTHER_CITY && (
+                  <Field label="اسم المدينة">
+                    <input className="field" value={otherCity} onChange={(e) => setOtherCity(e.target.value)} required minLength={2} maxLength={60} autoComplete="address-level2" />
+                  </Field>
+                )}
                 <Field label="الحي">
                   <input className="field" value={district} onChange={(e) => setDistrict(e.target.value)} placeholder="مثلاً: النرجس" maxLength={60} />
                 </Field>
@@ -211,7 +263,7 @@ export function CheckoutPage() {
         </div>
 
         <aside className="mt-4 h-fit space-y-4 lg:sticky lg:top-28 lg:mt-0">
-          {store.freeShippingOver > 0 && <FreeShippingBar subtotal={subtotal} />}
+          {store.freeShippingEnabled && store.freeShippingOver > 0 && <FreeShippingBar subtotal={quote?.subtotal ?? subtotal} />}
           <section className="card p-5">
             <h2 className="text-lg font-bold">ملخص الطلب</h2>
             <ul className="mt-4 space-y-3">
@@ -226,11 +278,38 @@ export function CheckoutPage() {
                 </li>
               ))}
             </ul>
-            <dl className="mt-4 space-y-2 border-t border-line pt-4 text-[15px]">
+            <PromoCodeBox
+              value={codeInput}
+              onChange={setCodeInput}
+              applied={code && !codeError && quote?.codeDiscount ? code : ''}
+              error={codeError}
+              busy={quoting && Boolean(codeInput) && codeInput === code}
+              onApply={() => setCode(codeInput.trim().toUpperCase())}
+              onRemove={() => {
+                setCode('');
+                setCodeInput('');
+                forgetPromoCode();
+              }}
+            />
+            <dl className="mt-4 space-y-2 border-t border-line pt-4 text-[15px]" aria-busy={quoting}>
               <div className="flex justify-between">
                 <dt className="text-muted">مجموع المنتجات</dt>
-                <dd className="price">{money(subtotal, store.currency)}</dd>
+                <dd className="price">{money(shownSubtotal, store.currency)}</dd>
               </div>
+              {!!quote?.promoDiscount && (
+                <div className="flex justify-between text-sale">
+                  <dt>{quote.promo?.name ? `وفّرت مع ${quote.promo.name}` : 'وفّرت مع التخفيض'}</dt>
+                  <dd className="price">{money(quote.promoDiscount, store.currency)}</dd>
+                </div>
+              )}
+              {codeDiscount > 0 && (
+                <div className="flex justify-between text-bean" data-testid="code-discount">
+                  <dt>
+                    الكود <span dir="ltr">{quote!.code}</span>
+                  </dt>
+                  <dd className="price">− {money(codeDiscount, store.currency)}</dd>
+                </div>
+              )}
               <div className="flex justify-between">
                 <dt className="text-muted">الشحن</dt>
                 <dd className={`price ${delivery ? '' : 'text-bean'}`}>{delivery ? money(delivery, store.currency) : 'مجاني'}</dd>
@@ -282,5 +361,69 @@ function Choice({ checked, onSelect, title, icon, children }: { checked: boolean
       </span>
       {checked && children}
     </label>
+  );
+}
+
+function PromoCodeBox({
+  value,
+  onChange,
+  applied,
+  error,
+  busy,
+  onApply,
+  onRemove,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  applied: string;
+  error: string | null;
+  busy: boolean;
+  onApply: () => void;
+  onRemove: () => void;
+}) {
+  if (applied) {
+    return (
+      <div className="mt-4 flex items-center justify-between rounded-xl bg-bean/10 px-3 py-2.5 text-sm text-bean">
+        <span className="flex items-center gap-2 font-semibold">
+          <TagIcon width={18} height={18} /> تطبّق الكود <span dir="ltr">{applied}</span>
+        </span>
+        <button type="button" onClick={onRemove} className="grid size-8 place-items-center rounded-lg hover:bg-bean/10" aria-label="حيّد الكود">
+          <CloseIcon width={16} height={16} />
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="mt-4">
+      <label htmlFor="promo-code" className="mb-1.5 block text-sm font-semibold">
+        عندك كود التخفيض؟
+      </label>
+      <div className="flex gap-2">
+        <input
+          id="promo-code"
+          className="field uppercase"
+          dir="ltr"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              if (value.trim()) onApply();
+            }
+          }}
+          placeholder="SALE10"
+          maxLength={24}
+          autoComplete="off"
+        />
+        <Button type="button" variant="plain" className="shrink-0" busy={busy} disabled={!value.trim()} onClick={onApply}>
+          طبّق
+        </Button>
+      </div>
+      {error && (
+        <p className="mt-1.5 text-sm text-danger" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }

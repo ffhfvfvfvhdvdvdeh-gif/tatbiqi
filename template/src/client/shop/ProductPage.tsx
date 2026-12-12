@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { useApp } from '../state';
 import { Button, ProductImage, QtyStepper } from '../components/ui';
 import { BagIcon, CashIcon, CheckIcon, TruckIcon } from '../components/icons';
-import { discountPercent, money } from '../lib/format';
+import { discountPercent, money, deliveryLine } from '../lib/format';
 import { haptic } from '../lib/telegram';
 import { ProductRail } from './ProductCard';
 import { NotFound } from './NotFound';
@@ -122,11 +122,7 @@ export function ProductPage() {
           <ul className="card mt-6 divide-y divide-line text-sm">
             <li className="flex items-center gap-3 p-3.5">
               <TruckIcon className="shrink-0 text-brand" width={20} height={20} />
-              {store.freeShippingOver
-                ? `شحن مجاني للطلبات فوق ${money(store.freeShippingOver, store.currency)}`
-                : store.deliveryFee
-                  ? `رسوم التوصيل ${money(store.deliveryFee, store.currency)}`
-                  : 'توصيل مجاني'}
+              {(({ title, text }) => `${title} ${text}`)(deliveryLine(store))}
             </li>
             <li className="flex items-center gap-3 p-3.5">
               <CashIcon className="shrink-0 text-brand" width={20} height={20} />

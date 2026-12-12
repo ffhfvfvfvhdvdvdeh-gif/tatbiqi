@@ -4,3 +4,11 @@ DEV_LOGIN=1
 BOT_TOKEN=
 ADMIN_IDS=
 WEBHOOK_SECRET=
+# Built-in add-ons need NOTHING here: Workers AI comes from the "ai" binding in wrangler.jsonc (no key).
+# Local only: AI_MOCK=1 gives fake AI answers so the AI buttons can be tried offline (never on Cloudflare).
+# AI_MOCK=1
+# Optional advanced overrides (docs/6-combo.md). Never needed, never asked of the shop owner. Empty = not used.
+ORDERS_WEBHOOK_URL=
+ORDERS_WEBHOOK_SECRET=
+CAIMEX_API_KEY=
+COHERE_API_KEY=

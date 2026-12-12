@@ -4,16 +4,39 @@ export interface StoreInfo {
   name: string;
   tagline: string;
   logo: string | null;
+  /** App icon / favicon uploaded by the owner. */
+  icon: string | null;
   color: string;
+  color2: string;
+  bgColor: string;
+  textColor: string;
+  font: string;
+  buttonStyle: string;
   currency: string;
   deliveryFee: number;
-  /** 0 = no free-shipping offer. */
+  freeShippingEnabled: boolean;
+  /** With the offer on: 0 = free delivery for every order. */
   freeShippingOver: number;
+  cityFees: { city: string; fee: number }[];
+  /** Ready-to-show bar text computed by the server from the settings ('' = hidden). */
   announcement: string;
   whatsapp: string;
+  socials: Record<string, string>;
+  footerText: string;
   transferInfo: string;
   isOpen: boolean;
   botUsername: string | null;
+  /** Referral programme labels when it is on. */
+  referral: { friend: string; reward: string } | null;
+}
+
+export interface SaleStrip {
+  id: number;
+  name: string;
+  text: string;
+  label: string;
+  /** unix seconds; null = no countdown */
+  endsAt: number | null;
 }
 
 export interface Category {
@@ -43,10 +66,14 @@ export interface Product {
   images: string[];
   available: boolean;
   createdAt: number;
+  /** Running timed sale applied to `price` (oldPrice then holds the normal price). */
+  saleId?: number | null;
 }
 
 export interface StoreData {
   store: StoreInfo;
+  serverNow: number;
+  sales: SaleStrip[];
   categories: Category[];
   banners: Banner[];
   /** Product ids by units sold, most first. */
@@ -70,6 +97,8 @@ export interface Order {
   name: string;
   phone: string;
   address: string;
+  /** '' for orders placed before the city field existed. */
+  city?: string;
   notes: string;
   payment: 'cod' | 'transfer';
   receiptKey?: string | null;
@@ -77,6 +106,24 @@ export interface Order {
   subtotal: number;
   deliveryFee: number;
   total: number;
+  promoName?: string;
+  promoDiscount?: number;
+  code?: string;
+  codeDiscount?: number;
   createdAt: number;
   updatedAt: number;
+}
+
+export interface Quote {
+  lines: { productId: number; name: string; basePrice: number; price: number; qty: number; promoId: number | null }[];
+  baseSubtotal: number;
+  subtotal: number;
+  promoDiscount: number;
+  promo: { id: number; name: string } | null;
+  code: string;
+  codeId: number | null;
+  codeDiscount: number;
+  codeError: string | null;
+  deliveryFee: number;
+  total: number;
 }

@@ -23,6 +23,9 @@ The person only gave you this repository's link. **You lead the conversation**, 
 7. **Be honest about "free"**: the address is a free sub-address like `my-app.name.workers.dev`, not a `.com` domain. A custom domain is optional and paid (about 10 USD/year). Card payments online are not part of the free setup (orders use cash on delivery or bank transfer with a receipt photo).
 8. **Write progress down.** Keep `projects/<slug>/PROGRESS.md` updated (stage reached, the approved plan, decisions, what is verified), so the work can continue in a new session.
 9. **Windows users**: commands are the same in PowerShell, except `cd` paths use `\`. If `python3` is missing, use `python`.
+10. **Built-in add-ons work with zero setup. Never ask the shop owner for a key, an API account or any setup for them.** The template ships them **ON by default**: AI product descriptions and menu text → products, menu photo → products, voice notes → text in the bot, and the stats summary all use **Cloudflare Workers AI** through the `"ai"` binding in `wrangler.jsonc` (no API key: it runs on the Cloudflare account the shop is deployed on, the seller deploys once). Orders stay in the dashboard with a built-in **Excel/CSV export** (this replaces Google Sheets by default), `/admin/stats` shows the analytics, and `/tv` is the in-shop TV menu. Caimex, Cohere and an orders webhook (Google Sheets, Make…) are **optional advanced overrides** for the seller only; never offer them to the shop owner as a step. Be honest about limits: Workers AI free = 10,000 Neurons/day (resets 00:00 UTC; roughly several hundred descriptions/summaries or ~200 minutes of voice per day, an estimate), and every feature falls back to a no-AI path when it runs out; Darija transcription and prices read from a menu photo are not guaranteed (the owner reviews them). Details: `docs/6-combo.md`; owner-facing Darija guide: `COMBO.md`.
+
+11. **Settings and «العروض» are built in (v3), keep them.** «الإعدادات» has 5 tabs (shop · colours & font · images · delivery & announcement bar · contact); colours, font, logo and icon apply live. Delivery: flat fee or per-city fees, a free-shipping **switch** where threshold **0 = free for everyone** (switch off = always paid), and an announcement bar in **auto** mode (owner text + a delivery sentence that follows the settings) or **custom** mode. «العروض» (`/admin/promos`): timed sales (once, e.g. Black Friday, or every weekend, with countdown), promo codes (min order, max uses, once per customer, expiry) and a referral programme (personal code → friend discount; reward code to the referrer once the owner confirms). Everything pauses, resumes, edits and deletes; prices are recomputed on the server (`src/shared/shop-rules.ts`, `src/worker/promos/*`, migration `drizzle/0002_promotions_theme.sql`). Be honest: a code's max uses / once-per-customer can be exceeded by two orders sent at the very same moment (rare; the owner can cancel the extra order). Offer only what fits the idea (e.g. bookings may not need referral). Details: `docs/6-combo.md` → "v3".
 
 ---
 
@@ -50,6 +53,7 @@ Turn the idea into a plan using `docs/1-idea.md`, and send it in this shape:
 > - **الصفحات:** …
 > - **الشكل:** اللون المقترح … والرمز …
 > - **ليس في هذه النسخة:** … (أشياء مؤجلة أو غير مجانية، بصراحة)
+> - **إضافات مدمجة (تعمل وحدها بدون أي إعداد منك):** … (فقط ما يناسب الفكرة من `docs/6-combo.md`، مثل: الإحصائيات، تحميل الطلبات Excel، كتابة الأوصاف بالذكاء الاصطناعي، شاشة المحل، الرسائل الصوتية مكتوبة)
 >
 > هل توافق على هذه الخطة، أم تريد تعديلاً؟
 
@@ -103,13 +107,14 @@ Follow `docs/3-build.md` completely: adapt the domain (data, pages, dashboard, b
 
 ## Stage 5 — Run it locally and review
 
-Start the app (`npm run dev`, port 5174; use your tool's way of running a dev server in the background) and check it yourself first (pages load, an order/booking goes through, the dashboard works). Then send:
+Start the app (`npm run dev`, port 5174; use your tool's way of running a dev server in the background) and check it yourself first (pages load, an order/booking goes through, the dashboard works). To show the stats page with data, run `npm run demo:orders` (adds ~60 fake orders to the **local** database only; `npm run demo:orders:clear` removes them). Plain `npm run dev` is offline: the AI add-ons show «local» in «الإضافات» and use their no-AI fallback. That is expected, they switch on by themselves once deployed. To try the real Workers AI from the PC, the **seller** runs `npx wrangler login` once and then `npm run dev:ai` (it uses that account's free daily Neurons); for fake AI answers offline put `AI_MOCK=1` in `.dev.vars`. Never ask the shop owner to do either. Then send:
 
 > النسخة الأولى جاهزة وتعمل على جهازك ✅
 > - **الموقع:** http://localhost:5174
 > - **لوحة التحكم:** http://localhost:5174/admin (اضغط «دخول تجريبي»، يعمل على جهازك فقط)
+> - **الإحصائيات:** http://localhost:5174/admin/stats (فيها طلبات تجريبية، ومنها تحميل Excel)
 >
-> جرّب كعميل ثم كصاحب مشروع. ملاحظة: تيليجرام لا يستطيع فتح نسخة جهازك، لذلك نجربه بعد النشر.
+> جرّب كعميل ثم كصاحب مشروع. ملاحظة: تيليجرام لا يستطيع فتح نسخة جهازك، لذلك نجربه بعد النشر. والذكاء الاصطناعي يشتغل وحده بعد النشر.
 >
 > هل توافق على الشكل والوظائف، أم تريد تعديلاً؟
 
@@ -132,4 +137,21 @@ On "yes", follow `docs/5-deploy.md` exactly. It starts by verifying the three ac
 >
 > جرّب الآن من تيليجرام، وأخبرني إن احتجت أي تعديل.
 
-After publishing, every later change = edit → `npm run deploy` (and `npm run db:migrate:remote` if the database changed).
+After publishing, every later change = edit → `npm run deploy` (and `npm run db:migrate:remote` if the database changed). A shop deployed before v3 needs `npm run db:migrate:remote` once (applies `0002_promotions_theme.sql`; a v2 free-shipping threshold of 0 becomes the switch off) before `npm run deploy`.
+
+## After stage 6 — The built-in add-ons (nothing to enable)
+
+The add-ons are already ON in the published shop. Do not run an "enable" step and do not ask for any account or key. Before the first deploy, `npm run demo:orders:clear` if you added demo orders locally (they never reach the live shop anyway: the script only touches the local database). After deploy, tell the user in one short message what they now have:
+
+> وفي متجرك أيضاً، بدون أي إعداد منك:
+> - **الإحصائيات** في لوحة التحكم: المبيعات، الزبائن، المدن، أكثر المنتجات مبيعاً، وماذا تجهّز للأسبوع القادم.
+> - **تحميل الطلبات** في ملف Excel أو CSV بضغطة.
+> - **الذكاء الاصطناعي**: كتابة وصف المنتج، وتحويل نص المنيو أو صورته إلى منتجات (راجع الأسعار دائماً).
+> - **الرسائل الصوتية** من الزبائن تصلك مكتوبة (الدارجة ليست مضبوطة دائماً، استمع للرسالة عند الشك).
+> - **شاشة المحل**: الرابط `/tv` يفتح قائمة كبيرة على تلفاز المحل.
+> - **العروض**: تخفيضات بوقت (مثل Black Friday أو كل نهاية أسبوع) مع عدّ تنازلي، وأكواد تخفيض، وبرنامج «ادعُ صديقك». توقفها أو تعدّلها متى شئت.
+> - **الإعدادات**: الألوان والخط والشعار تتغير فوراً، وشريط الإعلان يتبع إعدادات التوصيل وحده.
+>
+> الذكاء الاصطناعي مجاني في حدود يومية (تتجدد كل يوم)، وإذا انتهت تعمل الأشياء بطريقة بسيطة حتى الغد.
+
+Check «الإضافات» on the live dashboard: the AI lines should read «خدامة» after the first AI use. Optional advanced overrides (Caimex, Cohere, orders webhook) are for the seller only and are described in `docs/6-combo.md`; never present them to the shop owner as something to do. Note in `PROGRESS.md` that the add-ons are on (never any key).

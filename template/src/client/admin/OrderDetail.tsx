@@ -122,6 +122,12 @@ export function OrderDetail() {
               <WhatsAppIcon width={16} height={16} className="text-[#1FA855]" /> واتساب
             </a>
           </div>
+          {order.city && (
+            <>
+              <h3 className="mt-4 text-sm font-semibold text-muted">المدينة</h3>
+              <p className="mt-1">{order.city}</p>
+            </>
+          )}
           <h3 className="mt-4 text-sm font-semibold text-muted">العنوان</h3>
           <p className="mt-1 whitespace-pre-line leading-relaxed">{order.address}</p>
           {order.notes && (
@@ -143,6 +149,20 @@ export function OrderDetail() {
                 <span className="price shrink-0">{money(item.price * item.qty, currency)}</span>
               </li>
             ))}
+            {!!order.promoDiscount && (
+              <li className="flex justify-between gap-3 text-sale">
+                <span>تخفيض: {order.promoName || 'عرض'} (داخل الثمن)</span>
+                <span className="price">{money(order.promoDiscount, currency)}</span>
+              </li>
+            )}
+            {!!order.codeDiscount && (
+              <li className="flex justify-between gap-3 text-bean">
+                <span>
+                  الكود <span dir="ltr">{order.code}</span>
+                </span>
+                <span className="price">− {money(order.codeDiscount, currency)}</span>
+              </li>
+            )}
             <li className="flex justify-between gap-3 text-muted">
               <span>التوصيل</span>
               <span className="price">{money(order.deliveryFee, currency)}</span>

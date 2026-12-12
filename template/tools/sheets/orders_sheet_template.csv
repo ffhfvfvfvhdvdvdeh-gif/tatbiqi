@@ -1,0 +1,2 @@
+order_id,date,status,customer,phone,city,address,items_text,items_count,subtotal,delivery_fee,total,currency,payment,source,notes,admin_url
+3,2026-12-11 03:58,new,سلمى العلوي,+212612345678,القنيطرة,"القنيطرة، حي الخبازات، زنقة 12 رقم 4",شباكية بالعسل والزنجلان · 1 كلغ x2 = 180 MAD | غريبة اللوز · 500 غ x1 = 75 MAD,3,255,20,275,MAD,cash_on_delivery,web,,https://<your-shop>.workers.dev/admin/orders/3

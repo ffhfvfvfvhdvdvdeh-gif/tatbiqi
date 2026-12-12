@@ -1,7 +1,7 @@
 import { useEffect, useState, type ComponentType, type ReactNode, type SVGProps } from 'react';
 import { Link } from 'react-router';
 import { useApp } from '../state';
-import { BoxIcon, ChevronIcon, GearIcon, ImageIcon, ReceiptIcon, TelegramIcon } from '../components/icons';
+import { BoxIcon, ChartIcon, ChevronIcon, GearIcon, ImageIcon, ReceiptIcon, TelegramIcon } from '../components/icons';
 import { api } from '../lib/api';
 import { count, ITEMS_WORDS, money, ORDERS_WORDS, timeAgo, type OrderStatus } from '../lib/format';
 import { StatusBadge } from './StatusBadge';
@@ -65,7 +65,8 @@ export function Overview() {
         />
       </section>
 
-      <section className="grid gap-3 sm:grid-cols-3">
+      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <QuickAction to="/admin/stats" icon={ChartIcon} label="الإحصائيات" />
         <QuickAction to="/admin/products/new" icon={BoxIcon} label="إضافة منتج" />
         <QuickAction to="/admin/banners" icon={ImageIcon} label="إدارة البنرات" />
         <QuickAction to="/admin/settings" icon={GearIcon} label="إعدادات المتجر" />

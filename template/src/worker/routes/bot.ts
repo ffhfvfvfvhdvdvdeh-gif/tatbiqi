@@ -3,12 +3,30 @@ import { eq, isNull, and } from 'drizzle-orm';
 import { orders, ORDER_STATUSES, type OrderStatus } from '../db/schema';
 import type { AppEnv } from '../env';
 import { isAdminId } from '../auth';
-import { botApi, sendMessage, STATUS_LABELS } from '../telegram';
+import { adminIds, botApi, sendMessage, STATUS_LABELS } from '../telegram';
+import { downloadTelegramFile, transcribeVoice } from '../combo/integrations';
 import { randomToken, getSettings } from './store';
 import { changeOrderStatus } from './admin';
 
+interface AudioFile {
+  file_id: string;
+  duration?: number;
+  mime_type?: string;
+  file_size?: number;
+  file_name?: string;
+}
+
+interface Message {
+  message_id: number;
+  chat: { id: number; type: string };
+  from?: { id: number; first_name: string; last_name?: string; username?: string };
+  text?: string;
+  voice?: AudioFile;
+  audio?: AudioFile;
+}
+
 interface Update {
-  message?: { chat: { id: number; type: string }; from?: { id: number; first_name: string }; text?: string };
+  message?: Message;
   callback_query?: {
     id: string;
     from: { id: number };
@@ -28,8 +46,12 @@ bot.post('/webhook', async (c) => {
   const origin = new URL(c.req.url).origin;
 
   try {
-    if (update.message?.text && update.message.chat.type === 'private' && update.message.from) {
-      await onMessage(c, origin, update.message.chat.id, update.message.from.id, update.message.text);
+    const message = update.message;
+    if (message?.text && message.chat.type === 'private' && message.from) {
+      await onMessage(c, origin, message.chat.id, message.from.id, message.text);
+    } else if ((message?.voice || message?.audio) && message.chat.type === 'private' && message.from) {
+      // Built-in add-on: voice note -> text (Workers AI Whisper, no key) -> owner. Answer Telegram at once, work in the background.
+      c.executionCtx.waitUntil(onVoice(c, message).catch(() => console.warn('voice note handling failed')));
     } else if (update.callback_query) {
       await onButton(c, update.callback_query);
     }
@@ -108,5 +130,57 @@ async function onButton(c: Context<AppEnv>, query: NonNullable<Update['callback_
         inline_keyboard: [[{ text: 'فتح الطلب', web_app: { url: `${new URL(c.req.url).origin}/admin/orders/${order.id}` } }]],
       },
     });
+  }
+}
+
+/** Whisper (Workers AI) and Cohere both take OGG/Opus voice notes, MP3, WAV and FLAC. Other files are forwarded only. */
+const TRANSCRIBABLE = /^audio\/(ogg|opus|mpeg|mp3|mpga|mp4|m4a|x-m4a|aac|wav|x-wav|flac|x-flac|webm)$/;
+
+function duration(seconds = 0) {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+async function onVoice(c: Context<AppEnv>, message: Message) {
+  const env = c.env;
+  const from = message.from!;
+  const file = (message.voice ?? message.audio)!;
+  const mime = file.mime_type ?? (message.voice ? 'audio/ogg' : '');
+  const isAdmin = isAdminId(env, from.id);
+
+  let transcript: string | null = null;
+  let reason = '';
+  if (!TRANSCRIBABLE.test(mime)) reason = 'صيغة الملف لا تُحوَّل إلى نص، استمع للتسجيل.';
+  else {
+    const downloaded = await downloadTelegramFile(env, file.file_id);
+    if (!downloaded) reason = 'تعذّر تحميل التسجيل من تيليجرام.';
+    else {
+      const result = await transcribeVoice(env, downloaded.bytes, message.voice ? 'voice.ogg' : file.file_name || 'audio', mime);
+      transcript = result.text;
+      if (transcript === null) reason = result.reason ?? 'تعذّر التفريغ النصي هذه المرة، استمع للتسجيل.';
+      else if (!transcript) {
+        transcript = null;
+        reason = 'لم يُلتقط أي كلام في التسجيل.';
+      }
+    }
+  }
+
+  const body = transcript
+    ? `النص (آلي، قد لا يكون دقيقاً مع الدارجة):\n«${transcript.slice(0, 3500)}»`
+    : reason;
+
+  if (isAdmin) {
+    // The owner testing the feature: just answer with the text.
+    await sendMessage(env, message.chat.id, body);
+    return;
+  }
+
+  await sendMessage(env, message.chat.id, 'وصلتنا رسالتك الصوتية، سنرد عليك قريباً. شكراً لك.');
+  const who = [from.first_name, from.last_name].filter(Boolean).join(' ');
+  const header = `رسالة صوتية من ${who}${from.username ? ` (@${from.username})` : ''} · ${duration(file.duration)}\nمعرّف تيليجرام: ${from.id}`;
+  const targets = env.OWNER_CHAT_ID ? [env.OWNER_CHAT_ID] : adminIds(env);
+  for (const target of targets) {
+    // The audio itself, so the owner can always listen to the original.
+    await botApi(env, 'forwardMessage', { chat_id: target, from_chat_id: message.chat.id, message_id: message.message_id });
+    await sendMessage(env, target, `${header}\n\n${body}`);
   }
 }

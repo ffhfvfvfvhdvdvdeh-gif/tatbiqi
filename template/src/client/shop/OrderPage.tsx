@@ -2,13 +2,21 @@ import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { useApp } from '../state';
 import { Notice, Spinner } from '../components/ui';
-import { CheckIcon, TelegramIcon, WhatsAppIcon } from '../components/icons';
+import { CheckIcon, GiftIcon, TelegramIcon, WhatsAppIcon } from '../components/icons';
 import { api } from '../lib/api';
 import { dateTime, money, STATUS_LABELS, type OrderStatus } from '../lib/format';
 import { inTelegram, openTelegramLink } from '../lib/telegram';
 import type { Order, OrderItem } from '../types';
 
 type PublicOrder = Omit<Order, 'receiptKey' | 'telegramChatId'> & { followsOnTelegram: boolean };
+interface Referral {
+  code: string;
+  friend: string;
+  reward: string;
+  minOrder: number;
+  rewards: { code: string; label: string; expiresAt: number | null; used: boolean; minOrder: number }[];
+}
+type Result = { order: PublicOrder; items: OrderItem[]; referral: Referral | null };
 
 const STEPS: OrderStatus[] = ['new', 'confirmed', 'shipping', 'delivered'];
 
@@ -16,17 +24,17 @@ export function OrderPage() {
   const { token } = useParams();
   const [search] = useSearchParams();
   const { data } = useApp();
-  const [result, setResult] = useState<{ order: PublicOrder; items: OrderItem[] } | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    api<{ order: PublicOrder; items: OrderItem[] }>(`/orders/${token}`).then(setResult, (e) => setError(e.message));
+    api<Result>(`/orders/${token}`).then(setResult, (e) => setError(e.message));
   }, [token]);
 
   if (error) return <main className="mx-auto max-w-md px-4 py-16"><Notice tone="error">{error}</Notice></main>;
   if (!result) return <Spinner />;
 
-  const { order, items } = result;
+  const { order, items, referral } = result;
   const { currency, botUsername, whatsapp } = data!.store;
   const stepIndex = STEPS.indexOf(order.status);
 
@@ -99,6 +107,20 @@ export function OrderPage() {
               <span className="price shrink-0">{money(item.price * item.qty, currency)}</span>
             </li>
           ))}
+          {!!order.promoDiscount && (
+            <li className="flex justify-between gap-3 text-sale">
+              <span>وفّرت مع {order.promoName || 'التخفيض'}</span>
+              <span className="price">{money(order.promoDiscount, currency)}</span>
+            </li>
+          )}
+          {!!order.codeDiscount && (
+            <li className="flex justify-between gap-3 text-bean">
+              <span>
+                الكود <span dir="ltr">{order.code}</span>
+              </span>
+              <span className="price">− {money(order.codeDiscount, currency)}</span>
+            </li>
+          )}
           <li className="flex justify-between gap-3">
             <span className="text-muted">التوصيل</span>
             <span className="price">{order.deliveryFee ? money(order.deliveryFee, currency) : 'مجاني'}</span>
@@ -118,9 +140,65 @@ export function OrderPage() {
         <p className="pt-1 text-muted">الدفع: {order.payment === 'cod' ? 'عند الاستلام' : 'تحويل'}</p>
       </section>
 
+      {referral && <ReferralCard referral={referral} currency={currency} />}
+
       <Link to="/" className="mt-6 block text-center font-semibold text-brand">
         متابعة التسوق
       </Link>
     </main>
+  );
+}
+
+/** Referral: the customer's personal code to share, and the reward codes earned when friends order. */
+function ReferralCard({ referral, currency }: { referral: Referral; currency: string }) {
+  const [copied, setCopied] = useState(false);
+  const link = `${location.origin}/?ref=${referral.code}`;
+  const message = `جرّب هاد المتجر، وخود ${referral.friend} فأول طلب بالكود ${referral.code}: ${link}`;
+  return (
+    <section className="mt-4 rounded-3xl border border-brand/25 bg-brand/[0.05] p-4" aria-label="كود الصحاب">
+      <h2 className="flex items-center gap-2 text-base font-bold">
+        <GiftIcon width={20} height={20} className="text-brand" /> شارك وربح
+      </h2>
+      <p className="mt-1 text-sm leading-relaxed text-ink/80">
+        عطي هاد الكود لصحابك: كياخدو <b><bdi dir="ltr">{referral.friend}</bdi></b> فأول طلب
+        {referral.minOrder ? ` (فوق ${money(referral.minOrder, currency)})` : ''}، ونتا كتاخد هدية <b><bdi dir="ltr">{referral.reward}</bdi></b> ملي يتأكد الطلب ديالهم.
+      </p>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <span className="price rounded-xl bg-card px-4 py-2 text-lg tracking-widest ring-1 ring-line" dir="ltr" data-testid="share-code">
+          {referral.code}
+        </span>
+        <button
+          type="button"
+          className="rounded-xl bg-card px-3 py-2 text-sm font-semibold ring-1 ring-line hover:ring-brand"
+          onClick={() => navigator.clipboard?.writeText(link).then(() => setCopied(true), () => {})}
+        >
+          {copied ? 'تنسخ ✓' : 'نسخ الرابط'}
+        </button>
+        <a
+          href={`https://wa.me/?text=${encodeURIComponent(message)}`}
+          target="_blank"
+          rel="noopener"
+          className="flex items-center gap-1.5 rounded-xl bg-[#1FA855] px-3 py-2 text-sm font-semibold text-white"
+        >
+          <WhatsAppIcon width={18} height={18} /> صيفطو فواتساب
+        </a>
+      </div>
+      {referral.rewards.length > 0 && (
+        <div className="mt-4 border-t border-brand/15 pt-3">
+          <p className="text-sm font-semibold">الهدايا ديالك</p>
+          <ul className="mt-2 space-y-1.5 text-sm">
+            {referral.rewards.map((r) => (
+              <li key={r.code} className="flex flex-wrap items-center justify-between gap-2">
+                <span className="price" dir="ltr">
+                  {r.code}
+                </span>
+                <bdi dir="ltr" className={r.used ? 'text-muted line-through' : 'font-semibold text-bean'}>{r.label}</bdi>
+                <span className="text-xs text-muted">{r.used ? 'تستعمل' : r.expiresAt ? `صالح حتى ${dateTime(r.expiresAt)}` : ''}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
   );
 }
