@@ -13,6 +13,14 @@ export interface Env {
   SESSION_SECRET: string;
   /** Telegram sends it back in a header on every webhook call, so only Telegram can reach /bot/webhook. */
   WEBHOOK_SECRET?: string;
+  /**
+   * WhatsApp mode (no Telegram needed): the owner's WhatsApp number in international form without + or 00,
+   * e.g. "212730504962". When set, every website order opens WhatsApp on the customer's phone with the order
+   * pre-written to this number. A plain var in wrangler.jsonc (it is public anyway: the customer sees it).
+   */
+  WHATSAPP_ORDER_NUMBER?: string;
+  /** Owner dashboard password (secret: `npx wrangler secret put ADMIN_PASSWORD`). Enables /admin login without Telegram. */
+  ADMIN_PASSWORD?: string;
   /** "1" only in .dev.vars: shows a one-click admin login on localhost. */
   DEV_LOGIN?: string;
 
@@ -72,8 +80,10 @@ export interface AiBinding {
 
 export interface Session {
   role: 'customer' | 'admin';
-  /** Telegram user id; missing for an admin signed in with the local dev login. */
+  /** Telegram user id; missing for an admin signed in with the local dev login or the password. */
   tg?: string;
+  /** Password logins: a short fingerprint of the password, so changing ADMIN_PASSWORD signs every device out. */
+  pw?: string;
   /** customers.id for Telegram shoppers. */
   cid?: number;
 }

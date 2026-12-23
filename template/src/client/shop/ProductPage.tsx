@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { useApp } from '../state';
+import { lineKey, useApp } from '../state';
 import { Button, ProductImage, QtyStepper } from '../components/ui';
 import { BagIcon, CashIcon, CheckIcon, TruckIcon } from '../components/icons';
 import { discountPercent, money, deliveryLine } from '../lib/format';
@@ -10,27 +10,44 @@ import { NotFound } from './NotFound';
 
 export function ProductPage() {
   const { id } = useParams();
-  const { data, cart, setQty, addToCart } = useApp();
+  const { data, cart, qtyOf, addToCart } = useApp();
   const navigate = useNavigate();
   const [photo, setPhoto] = useState(0);
   const [qty, setLocalQty] = useState(1);
+  const [size, setSize] = useState('');
+  const [color, setColor] = useState('');
+  const [missing, setMissing] = useState<string | null>(null);
   const product = data!.products.find((p) => p.id === Number(id));
   if (!product) return <NotFound />;
 
   const { store, categories, products } = data!;
-  const inCart = cart[product.id] ?? 0;
+  const inCart = qtyOf(product.id);
+  const sizes = product.sizes ?? [];
+  const colors = product.colors ?? [];
   const category = categories.find((c) => c.id === product.categoryId);
   const off = discountPercent(product.price, product.oldPrice);
   const related = products.filter((p) => p.id !== product.id && p.categoryId === product.categoryId && p.available).slice(0, 10);
   const images = product.images.length ? product.images : [undefined];
 
+  /** Sizes/colours are required when the product has them: say which one is missing instead of adding. */
+  const choiceReady = () => {
+    const need = sizes.length && !size ? 'اختار المقاس' : colors.length && !color ? 'اختار اللون' : null;
+    setMissing(need);
+    if (need) {
+      haptic('error');
+      document.getElementById('choices')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    return !need;
+  };
   const add = () => {
+    if (!choiceReady()) return;
     haptic('success');
-    addToCart(product.id, qty);
+    addToCart(product.id, qty, { size, color });
     setLocalQty(1);
   };
   const buyNow = () => {
-    if (!inCart) setQty(product.id, qty);
+    if (!choiceReady()) return;
+    if (!cart[lineKey(product.id, { size, color })]) addToCart(product.id, qty, { size, color });
     navigate('/checkout');
   };
 
@@ -99,6 +116,22 @@ export function ProductPage() {
             )}
           </p>
 
+          {product.available && (sizes.length > 0 || colors.length > 0) && (
+            <div id="choices" className="mt-5 space-y-4">
+              {sizes.length > 0 && (
+                <ChoiceRow label="المقاس" options={sizes} value={size} onChange={(v) => (setSize(v), setMissing(null))} />
+              )}
+              {colors.length > 0 && (
+                <ChoiceRow label="اللون" options={colors} value={color} onChange={(v) => (setColor(v), setMissing(null))} />
+              )}
+              {missing && (
+                <p className="text-sm font-semibold text-sale" role="alert">
+                  {missing} قبل ما تزيد للسلة.
+                </p>
+              )}
+            </div>
+          )}
+
           {product.available && (
             <div className="mt-5 hidden items-center gap-3 md:flex">
               <QtyStepper qty={qty} onChange={(n) => setLocalQty(Math.max(1, n))} />
@@ -156,5 +189,32 @@ export function ProductPage() {
         </div>
       )}
     </main>
+  );
+}
+
+/** One row of choice chips (size or colour). */
+function ChoiceRow({ label, options, value, onChange }: { label: string; options: string[]; value: string; onChange: (v: string) => void }) {
+  return (
+    <fieldset>
+      <legend className="mb-2 text-sm font-semibold">
+        {label}
+        {value && <span className="ms-2 font-normal text-muted">{value}</span>}
+      </legend>
+      <div className="flex flex-wrap gap-2">
+        {options.map((option) => (
+          <button
+            key={option}
+            type="button"
+            aria-pressed={value === option}
+            onClick={() => onChange(option)}
+            className={`min-h-10 min-w-12 rounded-btn border px-3.5 text-sm font-semibold transition ${
+              value === option ? 'border-brand bg-brand text-on-brand' : 'border-line bg-card hover:border-ink/30'
+            }`}
+          >
+            {option}
+          </button>
+        ))}
+      </div>
+    </fieldset>
   );
 }

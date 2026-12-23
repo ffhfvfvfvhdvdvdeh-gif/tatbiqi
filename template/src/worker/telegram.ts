@@ -71,11 +71,11 @@ export interface OrderSummary {
   promoDiscount?: number;
   code?: string;
   codeDiscount?: number;
-  items: { name: string; qty: number; price: number }[];
+  items: { name: string; qty: number; price: number; size?: string; color?: string }[];
 }
 
 export function orderText(order: OrderSummary, currency: string) {
-  const lines = order.items.map((item) => `• ${item.name} × ${item.qty} = ${item.price * item.qty} ${currency}`);
+  const lines = order.items.map((item) => `• ${item.name}${[item.size, item.color].filter(Boolean).length ? ` (${[item.size, item.color].filter(Boolean).join('، ')})` : ''} × ${item.qty} = ${item.price * item.qty} ${currency}`);
   return [
     `🛍️ طلب جديد #${order.id} (${order.source === 'telegram' ? 'من تليجرام' : 'من الموقع'})`,
     '',

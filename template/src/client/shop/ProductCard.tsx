@@ -8,6 +8,7 @@ import type { Product } from '../types';
 
 export function ProductCard({ product }: { product: Product }) {
   const { data, cart, setQty, addToCart } = useApp();
+  const hasChoices = Boolean(product.sizes?.length || product.colors?.length);
   const currency = data!.store.currency;
   const qty = cart[product.id] ?? 0;
   const off = discountPercent(product.price, product.oldPrice);
@@ -40,6 +41,13 @@ export function ProductCard({ product }: { product: Product }) {
             <button disabled className="h-10 w-full rounded-btn bg-ink/5 text-sm font-semibold text-muted">
               غير متوفر
             </button>
+          ) : hasChoices ? (
+            <Link
+              to={`/p/${product.id}`}
+              className="flex h-10 w-full items-center justify-center gap-2 rounded-btn border border-brand text-sm font-semibold text-brand transition hover:bg-brand hover:text-on-brand"
+            >
+              {product.sizes?.length && product.colors?.length ? 'اختار المقاس واللون' : product.sizes?.length ? 'اختار المقاس' : 'اختار اللون'}
+            </Link>
           ) : qty > 0 ? (
             <QtyStepper size="sm" full qty={qty} onChange={(n) => (haptic('tap'), setQty(product.id, n))} />
           ) : (

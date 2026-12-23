@@ -13,7 +13,24 @@ interface Session {
   error: string | null;
 }
 
-type Cart = Record<number, number>;
+/** Key: "<productId>" or "<productId>|<size>|<colour>" when the product has choices. Value: quantity. */
+type Cart = Record<string, number>;
+
+export interface Choice {
+  size?: string;
+  color?: string;
+}
+
+export const lineKey = (productId: number, choice: Choice = {}) =>
+  choice.size || choice.color ? `${productId}|${choice.size ?? ''}|${choice.color ?? ''}` : String(productId);
+
+export interface CartLine {
+  key: string;
+  product: Product;
+  qty: number;
+  size: string;
+  color: string;
+}
 
 interface AppState {
   data: StoreData | null;
@@ -21,12 +38,15 @@ interface AppState {
   reload: () => void;
   session: Session;
   cart: Cart;
-  setQty: (productId: number, qty: number) => void;
+  /** Sets one cart line (a product id, or a line key from cartLines). */
+  setQty: (key: number | string, qty: number) => void;
   /** Adds to the cart and shows the "added" note. */
-  addToCart: (productId: number, qty?: number) => void;
+  addToCart: (productId: number, qty?: number, choice?: Choice) => void;
+  /** Units of this product in the cart, all sizes/colours together. */
+  qtyOf: (productId: number) => number;
   lastAdded: { productId: number; at: number } | null;
   clearCart: () => void;
-  cartLines: { product: Product; qty: number }[];
+  cartLines: CartLine[];
   cartCount: number;
   subtotal: number;
 }
@@ -86,26 +106,36 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [cart]);
 
-  const setQty = useCallback((productId: number, qty: number) => {
+  const setQty = useCallback((key: number | string, qty: number) => {
     setCart((current) => {
       const next = { ...current };
-      if (qty <= 0) delete next[productId];
-      else next[productId] = Math.min(qty, 50);
+      if (qty <= 0) delete next[String(key)];
+      else next[String(key)] = Math.min(qty, 50);
       return next;
     });
   }, []);
 
-  const addToCart = useCallback((productId: number, qty = 1) => {
-    setCart((current) => ({ ...current, [productId]: Math.min((current[productId] ?? 0) + qty, 50) }));
+  const addToCart = useCallback((productId: number, qty = 1, choice: Choice = {}) => {
+    const key = lineKey(productId, choice);
+    setCart((current) => ({ ...current, [key]: Math.min((current[key] ?? 0) + qty, 50) }));
     setLastAdded({ productId, at: Date.now() });
   }, []);
+
+  const qtyOf = useCallback(
+    (productId: number) =>
+      Object.entries(cart).reduce((n, [key, qty]) => (key.split('|')[0] === String(productId) ? n + qty : n), 0),
+    [cart],
+  );
 
   const clearCart = useCallback(() => setCart({}), []);
 
   const derived = useMemo(() => {
     const byId = new Map(data?.products.map((p) => [p.id, p]));
-    const cartLines = Object.entries(cart)
-      .map(([id, qty]) => ({ product: byId.get(Number(id))!, qty }))
+    const cartLines: CartLine[] = Object.entries(cart)
+      .map(([key, qty]) => {
+        const [id, size = '', color = ''] = key.split('|');
+        return { key, product: byId.get(Number(id))!, qty, size, color };
+      })
       .filter((line) => line.product);
     return {
       cartLines,
@@ -114,7 +144,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, [cart, data]);
 
-  const value = { data, loadError, reload, session, cart, setQty, addToCart, lastAdded, clearCart, ...derived };
+  const value = { data, loadError, reload, session, cart, setQty, addToCart, qtyOf, lastAdded, clearCart, ...derived };
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 

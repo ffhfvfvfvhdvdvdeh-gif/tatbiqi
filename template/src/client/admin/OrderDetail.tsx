@@ -30,13 +30,13 @@ export function OrderDetail() {
   const { data } = useApp();
   const { refreshStats } = useStats();
   const currency = data!.store.currency;
-  const [result, setResult] = useState<{ order: Order; items: OrderItem[] } | null>(null);
+  const [result, setResult] = useState<{ order: Order; items: OrderItem[]; customerWhatsapp?: string | null } | null>(null);
   const [receipt, setReceipt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<OrderStatus | null>(null);
 
   useEffect(() => {
-    api<{ order: Order; items: OrderItem[] }>(`/admin/orders/${id}`).then(setResult, (e) => setError(e.message));
+    api<{ order: Order; items: OrderItem[]; customerWhatsapp?: string | null }>(`/admin/orders/${id}`).then(setResult, (e) => setError(e.message));
   }, [id]);
 
   useEffect(() => {
@@ -55,9 +55,9 @@ export function OrderDetail() {
     if (status === 'cancelled' && !(await confirmAction('إلغاء هذا الطلب؟'))) return;
     setBusy(status);
     try {
-      const { order: updated } = await api<{ order: Order }>(`/admin/orders/${order.id}`, { method: 'PATCH', json: { status } });
+      const { order: updated, customerWhatsapp } = await api<{ order: Order; customerWhatsapp?: string | null }>(`/admin/orders/${order.id}`, { method: 'PATCH', json: { status } });
       haptic('success');
-      setResult({ order: updated, items });
+      setResult({ order: updated, items, customerWhatsapp });
       refreshStats();
     } catch (e) {
       setError((e as Error).message);
@@ -97,8 +97,26 @@ export function OrderDetail() {
         <p className="flex items-center gap-1.5 text-sm text-muted">
           <TelegramIcon width={16} height={16} className="text-[#229ED9]" /> العميل يتابع الطلب على تيليجرام وسيصله كل تغيير تلقائياً.
         </p>
-      ) : (
-        <p className="text-sm text-muted">العميل طلب من الموقع ولا يتابع على تيليجرام. تواصل معه بالهاتف أو واتساب.</p>
+      ) : null}
+      {result.customerWhatsapp && (
+        <a
+          href={result.customerWhatsapp}
+          target="_blank"
+          rel="noopener"
+          data-testid="wa-customer"
+          className="flex min-h-12 items-center justify-center gap-2 rounded-2xl bg-[#1FA855] px-5 font-semibold text-white sm:inline-flex"
+        >
+          <WhatsAppIcon /> راسل الزبون
+        </a>
+      )}
+      {!order.telegramChatId && result.customerWhatsapp && (
+        <p className="text-sm text-muted">
+          {order.status === 'new'
+            ? 'الرسالة كتطلب من الزبون يأكد الطلب. ملي يجاوب، ضغط «تأكيد الطلب».'
+            : order.status === 'cancelled'
+              ? 'الرسالة كتعلم الزبون بلي الطلب تلغى.'
+              : 'الرسالة كتقول للزبون بلي الطلب تأكد وغادي يوصلو.'}
+        </p>
       )}
       {error && <Notice tone="error">{error}</Notice>}
 
@@ -145,6 +163,9 @@ export function OrderDetail() {
               <li key={item.id} className="flex justify-between gap-3">
                 <span>
                   {item.name} <span className="price text-muted">× {item.qty}</span>
+                  {(item.size || item.color) && (
+                    <span className="block text-sm text-muted">{[item.size && `المقاس: ${item.size}`, item.color && `اللون: ${item.color}`].filter(Boolean).join(' · ')}</span>
+                  )}
                 </span>
                 <span className="price shrink-0">{money(item.price * item.qty, currency)}</span>
               </li>

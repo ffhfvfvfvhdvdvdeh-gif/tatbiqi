@@ -26,6 +26,8 @@ export interface StoreInfo {
   transferInfo: string;
   isOpen: boolean;
   botUsername: string | null;
+  /** WhatsApp mode: the owner's number (digits) that receives the order after checkout. null = off. */
+  orderWhatsapp: string | null;
   /** Referral programme labels when it is on. */
   referral: { friend: string; reward: string } | null;
 }
@@ -68,6 +70,9 @@ export interface Product {
   createdAt: number;
   /** Running timed sale applied to `price` (oldPrice then holds the normal price). */
   saleId?: number | null;
+  /** Optional choices the customer must pick before adding to the cart. */
+  sizes?: string[];
+  colors?: string[];
 }
 
 export interface StoreData {
@@ -87,6 +92,8 @@ export interface OrderItem {
   name: string;
   price: number;
   qty: number;
+  size?: string;
+  color?: string;
 }
 
 export interface Order {

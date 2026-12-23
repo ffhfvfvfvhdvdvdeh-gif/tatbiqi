@@ -57,6 +57,19 @@ export async function verifyInitData(initData: string, botToken: string, maxAgeS
   }
 }
 
+/** Short fingerprint of the owner password, kept in the session so a new password signs old devices out. */
+export async function passwordFingerprint(password: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(`tatbiqi-admin:${password}`));
+  return toHex(digest).slice(0, 16);
+}
+
+/** Compares the typed password with the ADMIN_PASSWORD secret without leaking timing. */
+export async function checkAdminPassword(env: Env, typed: string): Promise<boolean> {
+  if (!env.ADMIN_PASSWORD || !typed) return false;
+  const [a, b] = await Promise.all([passwordFingerprint(typed.trim()), passwordFingerprint(env.ADMIN_PASSWORD.trim())]);
+  return sameString(a, b);
+}
+
 export function isAdminId(env: Env, telegramId: string | number): boolean {
   const ids = (env.ADMIN_IDS ?? '').split(',').map((id) => id.trim()).filter(Boolean);
   return ids.includes(String(telegramId));
@@ -89,8 +102,12 @@ export async function loadSession(c: Context<AppEnv>, next: Next) {
     try {
       const payload = (await verify(token, c.env.SESSION_SECRET, 'HS256')) as unknown as Session;
       // An admin removed from ADMIN_IDS loses access right away, even with a valid token.
-      const stillAdmin = payload.role !== 'admin' || !payload.tg || isAdminId(c.env, payload.tg);
-      if (stillAdmin) session = { role: payload.role, tg: payload.tg, cid: payload.cid };
+      let stillAdmin = payload.role !== 'admin' || !payload.tg || isAdminId(c.env, payload.tg);
+      // A password login stops working once ADMIN_PASSWORD is changed or removed.
+      if (payload.role === 'admin' && payload.pw) {
+        stillAdmin = Boolean(c.env.ADMIN_PASSWORD) && payload.pw === (await passwordFingerprint(c.env.ADMIN_PASSWORD!.trim()));
+      }
+      if (stillAdmin) session = { role: payload.role, tg: payload.tg, cid: payload.cid, pw: payload.pw };
     } catch {
       session = null;
     }

@@ -2,8 +2,9 @@ import { Hono, type Context } from 'hono';
 import { and, asc, desc, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 import { banners, categories, codeRedemptions, customers, orderItems, orders, products, settings } from '../db/schema';
 import type { AppEnv } from '../env';
-import { createSession, isAdminId, setAdminCookie, clearAdminCookie, verifyInitData } from '../auth';
+import { checkAdminPassword, createSession, isAdminId, passwordFingerprint, setAdminCookie, clearAdminCookie, verifyInitData } from '../auth';
 import { notifyAdminsOfOrder } from '../telegram';
+import { orderNumber, ownerMessage, waLink } from '../whatsapp';
 import { saveImage } from '../images';
 import { buildOrderPayload } from '../combo/orderPayload';
 import { sendOrderWebhook } from '../combo/integrations';
@@ -77,7 +78,9 @@ store.get('/store', async (c) => {
       footerText: s.footerText,
       transferInfo: s.transferInfo,
       isOpen: s.isOpen,
-      botUsername: c.env.BOT_USERNAME || null,
+      botUsername: c.env.BOT_TOKEN && c.env.BOT_USERNAME ? c.env.BOT_USERNAME : null,
+      // WhatsApp mode: after checkout the customer's WhatsApp opens with the order written to this number.
+      orderWhatsapp: orderNumber(c.env) || null,
       referral: ref.enabled ? { friend: discountLabel(ref.friendKind, ref.friendValue, s.currency), reward: discountLabel(ref.rewardKind, ref.rewardValue, s.currency) } : null,
     },
     serverNow: now,
@@ -144,6 +147,33 @@ store.post('/auth/admin-link', async (c) => {
   return c.json({ ok: true });
 });
 
+/** Which owner logins this shop offers (the login page shows only those). */
+store.get('/auth/methods', (c) => {
+  const host = new URL(c.req.url).hostname;
+  return c.json({
+    password: Boolean(c.env.ADMIN_PASSWORD),
+    telegram: Boolean(c.env.BOT_TOKEN && c.env.ADMIN_IDS),
+    dev: c.env.DEV_LOGIN === '1' && ['localhost', '127.0.0.1'].includes(host),
+  });
+});
+
+/** Owner login with the ADMIN_PASSWORD secret (no Telegram needed). 8 wrong tries per 15 minutes per address. */
+store.post('/auth/password', async (c) => {
+  if (!c.env.ADMIN_PASSWORD) return c.json({ error: 'الدخول بكلمة السر غير مفعّل فهاد المتجر' }, 404);
+  const ip = c.req.header('CF-Connecting-IP') ?? 'local';
+  const key = `pwfail:${ip}`;
+  const fails = Number((await c.env.KV.get(key)) ?? 0);
+  if (fails >= 8) return c.json({ error: 'بزاف ديال المحاولات. عاود من بعد 15 دقيقة.' }, 429);
+  const { password } = await c.req.json<{ password?: string }>().catch(() => ({ password: '' }));
+  if (!(await checkAdminPassword(c.env, String(password ?? '')))) {
+    await c.env.KV.put(key, String(fails + 1), { expirationTtl: 15 * 60 });
+    return c.json({ error: 'كلمة السر غالطة' }, 401);
+  }
+  if (fails) await c.env.KV.delete(key);
+  await setAdminCookie(c, { role: 'admin', pw: await passwordFingerprint(c.env.ADMIN_PASSWORD.trim()) });
+  return c.json({ ok: true });
+});
+
 /** One-click admin login, only on localhost and only when .dev.vars sets DEV_LOGIN=1. */
 store.post('/auth/dev-login', async (c) => {
   const host = new URL(c.req.url).hostname;
@@ -163,7 +193,7 @@ store.post('/auth/logout', (c) => {
 });
 
 interface OrderInput {
-  items: { id: number; qty: number }[];
+  items: { id: number; qty: number; size?: string; color?: string }[];
   name: string;
   phone: string;
   address: string;
@@ -182,6 +212,22 @@ function readItems(raw: unknown) {
     if (Number.isInteger(item?.id) && qty >= 1 && qty <= 50) wanted.set(item.id, (wanted.get(item.id) ?? 0) + qty);
   }
   return wanted;
+}
+
+/** Order lines as the customer chose them: one per product + size + colour (same choice twice is merged). */
+function readLines(raw: unknown) {
+  const lines = new Map<string, { id: number; qty: number; size: string; color: string }>();
+  for (const item of Array.isArray(raw) ? raw : []) {
+    const qty = Math.floor(Number(item?.qty));
+    if (!Number.isInteger(item?.id) || qty < 1 || qty > 50) continue;
+    const size = clean(item?.size, 40);
+    const color = clean(item?.color, 40);
+    const key = `${item.id}|${size}|${color}`;
+    const line = lines.get(key);
+    if (line) line.qty = Math.min(line.qty + qty, 50);
+    else lines.set(key, { id: item.id, qty, size, color });
+  }
+  return [...lines.values()];
 }
 
 /**
@@ -234,6 +280,21 @@ store.post('/orders', async (c) => {
 
   const wanted = readItems(input.items);
   if (wanted.size === 0 || wanted.size > 50) return c.json({ error: 'السلة فارغة' }, 400);
+  const chosen = readLines(input.items);
+  // Sizes / colours must be ones the product really offers (and are required when it offers some).
+  const opts = await db
+    .select({ id: products.id, name: products.name, sizes: products.sizes, colors: products.colors })
+    .from(products)
+    .where(inArray(products.id, [...wanted.keys()]));
+  const optsById = new Map(opts.map((p) => [p.id, p]));
+  for (const line of chosen) {
+    const p = optsById.get(line.id);
+    if (!p) continue; // priceCart below answers "no longer available"
+    if (p.sizes.length && !p.sizes.includes(line.size)) return c.json({ error: `اختار المقاس ديال «${p.name}»` }, 400);
+    if (p.colors.length && !p.colors.includes(line.color)) return c.json({ error: `اختار اللون ديال «${p.name}»` }, 400);
+    if (!p.sizes.length) line.size = '';
+    if (!p.colors.length) line.color = '';
+  }
 
   const quote = await priceCart(db, s, shopZone(c.env), wanted, { code: clean(input.code, 24), phone, city });
   if ('error' in quote) return c.json({ error: quote.error }, quote.status);
@@ -249,7 +310,11 @@ store.post('/orders', async (c) => {
     receiptKey = saved.key;
   }
 
-  const lines = quote.lines.map((l) => ({ productId: l.productId, name: l.name, price: l.price, qty: l.qty }));
+  // One order line per chosen size/colour, at the server's unit price for that product.
+  const unit = new Map(quote.lines.map((l) => [l.productId, l]));
+  const lines = chosen
+    .filter((l) => unit.has(l.id))
+    .map((l) => ({ productId: l.id, name: unit.get(l.id)!.name, price: unit.get(l.id)!.price, qty: l.qty, size: l.size, color: l.color }));
   const token = randomToken();
   const fromTelegram = Boolean(session?.tg);
 
@@ -295,7 +360,10 @@ store.post('/orders', async (c) => {
       sendOrderWebhook(c.env, buildOrderPayload('order.created', order, lines, { shopName: s.name, origin, currency: s.currency, timeZone: c.env.SHOP_TIMEZONE })),
     );
   }
-  return c.json({ token, id: order.id });
+  // WhatsApp mode: the link the customer's browser opens next, with the order already written.
+  const wa = orderNumber(c.env);
+  const whatsappUrl = wa ? waLink(wa, ownerMessage(order, lines, { shopName: s.name, currency: s.currency, origin })) : null;
+  return c.json({ token, id: order.id, whatsappUrl });
 });
 
 /** A customer's own order page. The long random token in the link is what grants access. */
@@ -309,9 +377,12 @@ store.get('/orders/:token', async (c) => {
   const share = await referralCodeFor(db, s, order).catch(() => null);
   const rewards = ref.enabled ? await rewardsFor(db, order.phone) : [];
   const { receiptKey, customerId, telegramChatId, codeId, promoId, rewardCodeId, ...visible } = order;
+  const wa = orderNumber(c.env);
+  const whatsappUrl = wa ? waLink(wa, ownerMessage(order, items, { shopName: s.name, currency: s.currency, origin: new URL(c.req.url).origin })) : null;
   return c.json({
     order: { ...visible, followsOnTelegram: Boolean(telegramChatId) },
     items,
+    whatsappUrl,
     referral: share
       ? {
           code: share.code,

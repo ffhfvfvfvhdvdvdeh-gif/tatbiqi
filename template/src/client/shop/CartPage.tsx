@@ -34,8 +34,8 @@ export function CartPage() {
         <div className="space-y-4">
           {store.freeShippingEnabled && store.freeShippingOver > 0 && <FreeShippingBar subtotal={subtotal} />}
           <ul className="card divide-y divide-line">
-            {cartLines.map(({ product, qty }) => (
-              <li key={product.id} className="flex gap-3 p-3 sm:p-4">
+            {cartLines.map(({ key, product, qty, size, color }) => (
+              <li key={key} className="flex gap-3 p-3 sm:p-4">
                 <Link to={`/p/${product.id}`} className="shrink-0 overflow-hidden rounded-xl border border-line">
                   <ProductImage name={product.name} image={product.images[0]} className="size-20 sm:size-24" />
                 </Link>
@@ -45,17 +45,18 @@ export function CartPage() {
                       {product.name}
                     </Link>
                     <button
-                      onClick={() => setQty(product.id, 0)}
+                      onClick={() => setQty(key, 0)}
                       className="grid size-8 shrink-0 place-items-center rounded-lg text-muted hover:bg-sale/10 hover:text-sale"
                       aria-label={`احذف ${product.name}`}
                     >
                       <TrashIcon width={18} height={18} />
                     </button>
                   </div>
+                  {(size || color) && <p className="mt-0.5 text-sm">{[size && `المقاس: ${size}`, color && `اللون: ${color}`].filter(Boolean).join(' · ')}</p>}
                   <p className="price mt-0.5 text-sm text-muted">{money(product.price, store.currency)}</p>
                   <div className="mt-auto flex items-center justify-between pt-2">
                     {product.available ? (
-                      <QtyStepper size="sm" qty={qty} onChange={(n) => (haptic('tap'), setQty(product.id, n))} />
+                      <QtyStepper size="sm" qty={qty} onChange={(n) => (haptic('tap'), setQty(key, n))} />
                     ) : (
                       <span className="text-sm font-semibold text-sale">لم يعد متوفراً</span>
                     )}

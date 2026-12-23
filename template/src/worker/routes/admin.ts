@@ -7,6 +7,7 @@ import { requireAdmin } from '../auth';
 import { saveImage, imageResponse } from '../images';
 import { notifyCustomerOfStatus, sendMessage } from '../telegram';
 import { getSettings } from './store';
+import { customerMessage, waDigits, waLink } from '../whatsapp';
 import { buildOrderPayload } from '../combo/orderPayload';
 import { sendOrderWebhook } from '../combo/integrations';
 import { readWholeNumber } from '../../shared/shop-rules';
@@ -58,6 +59,8 @@ admin.get('/orders', async (c) => {
       status: orders.status,
       source: orders.source,
       name: orders.name,
+      phone: orders.phone,
+      city: orders.city,
       total: orders.total,
       payment: orders.payment,
       createdAt: orders.createdAt,
@@ -75,9 +78,15 @@ admin.get('/orders/:id', async (c) => {
   const id = Number(c.req.param('id'));
   const [order] = await db.select().from(orders).where(eq(orders.id, id));
   if (!order) return c.json({ error: 'الطلب غير موجود' }, 404);
-  const items = await db.select().from(orderItems).where(eq(orderItems.orderId, id));
-  return c.json({ order, items });
+  const [items, s] = await Promise.all([db.select().from(orderItems).where(eq(orderItems.orderId, id)), getSettings(c)]);
+  return c.json({ order, items, ...waLinks(order, items, s) });
 });
+
+/** «راسل الزبون»: wa.me to the customer with a Darija message that fits the order's status. */
+function waLinks(order: typeof orders.$inferSelect, items: (typeof orderItems.$inferSelect)[], s: { name: string; currency: string }) {
+  const customer = waDigits(order.phone);
+  return { customerWhatsapp: customer ? waLink(customer, customerMessage(order, items, { shopName: s.name, currency: s.currency })) : null };
+}
 
 /** Updates the status and, when the customer follows the order on Telegram, tells them. */
 export async function changeOrderStatus(c: Context<AppEnv>, id: number, status: OrderStatus) {
@@ -137,7 +146,8 @@ admin.patch('/orders/:id', async (c) => {
   if (!ORDER_STATUSES.includes(status)) return c.json({ error: 'حالة غير معروفة' }, 400);
   const order = await changeOrderStatus(c, Number(c.req.param('id')), status);
   if (!order) return c.json({ error: 'الطلب غير موجود' }, 404);
-  return c.json({ order });
+  const [items, s] = await Promise.all([c.get('db').select().from(orderItems).where(eq(orderItems.orderId, order.id)), getSettings(c)]);
+  return c.json({ order, ...waLinks(order, items, s) });
 });
 
 admin.get('/receipts/:key', async (c) => {
@@ -152,6 +162,12 @@ admin.get('/products', async (c) => {
   const list = await c.get('db').select().from(products).orderBy(asc(products.sort), desc(products.id));
   return c.json({ products: list });
 });
+
+/** "S, M, L" or ["S","M"] → ["S","M","L"]: trimmed, no duplicates, at most 20 short choices. */
+function choiceList(raw: unknown): string[] {
+  const parts = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(/[,،\n]/) : [];
+  return [...new Set(parts.map((x) => text(x, 40)).filter(Boolean))].slice(0, 20);
+}
 
 function readProduct(body: Record<string, unknown>) {
   const name = text(body.name, 120);
@@ -169,6 +185,8 @@ function readProduct(body: Record<string, unknown>) {
       categoryId: Number.isInteger(body.categoryId) ? (body.categoryId as number) : null,
       images,
       available: body.available !== false,
+      sizes: choiceList(body.sizes),
+      colors: choiceList(body.colors),
     },
   } as const;
 }

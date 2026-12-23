@@ -36,6 +36,10 @@
   // "remote": true only tells local dev that this binding lives on Cloudflare (no effect on deploy).
   "ai": { "binding": "AI", "remote": true },
   "vars": {
+    // ---- WhatsApp mode (no Telegram needed, docs/7-whatsapp-mode.md) ----
+    // The owner's WhatsApp number that receives every order: international form, no + and no 00 (Morocco: 2126…).
+    // Empty = off. Set = after checkout the customer's WhatsApp opens with the order written to this number.
+    "WHATSAPP_ORDER_NUMBER": "",
     // The bot's username without @, used for "follow your order on Telegram" links.
     "BOT_USERNAME": "",
     // ---- Built-in add-ons (docs/6-combo.md): all ON, zero setup. Optional override keys are SECRETS, never here. ----

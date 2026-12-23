@@ -79,3 +79,9 @@ export function openTelegramLink(url: string) {
   if (inTelegram && tg) tg.openTelegramLink(url);
   else window.open(url, '_blank', 'noopener');
 }
+
+/** Opens an outside link (e.g. wa.me): inside Telegram through Telegram, on the website in the same tab. */
+export function openExternal(url: string) {
+  if (inTelegram && tg) tg.openLink(url);
+  else window.location.href = url;
+}

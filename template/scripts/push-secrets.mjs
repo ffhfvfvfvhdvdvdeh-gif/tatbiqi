@@ -6,18 +6,29 @@ import { execFileSync } from 'node:child_process';
 import { readVars, setVar } from './dev-vars.mjs';
 
 let vars = readVars();
-if (!vars.WEBHOOK_SECRET) {
+const telegram = Boolean(vars.BOT_TOKEN);
+if (telegram && !vars.WEBHOOK_SECRET) {
   setVar('WEBHOOK_SECRET', randomBytes(24).toString('hex'));
   vars = readVars();
+}
+// WhatsApp mode (docs/7-whatsapp-mode.md): without a bot the owner signs in to /admin with a password.
+// Missing → a random one is created and saved in .dev.vars (read it there; it is never printed).
+if (!telegram && !vars.ADMIN_PASSWORD) {
+  const alphabet = 'abcdefghjkmnpqrstuvwxyz23456789';
+  const part = () => [...randomBytes(4)].map((b) => alphabet[b % alphabet.length]).join('');
+  setVar('ADMIN_PASSWORD', `${part()}-${part()}-${part()}`);
+  vars = readVars();
+  console.log('ADMIN_PASSWORD: created and saved in .dev.vars (open the file to read it and give it to the owner)');
 }
 
 const secrets = {
   // A separate random key for the live site: sessions signed on a laptop never work in production.
   SESSION_SECRET: randomBytes(32).toString('hex'),
-  BOT_TOKEN: vars.BOT_TOKEN,
-  WEBHOOK_SECRET: vars.WEBHOOK_SECRET,
-  ADMIN_IDS: vars.ADMIN_IDS,
+  // Telegram is optional: its secrets are required only when a bot token is set.
+  ...(telegram ? { BOT_TOKEN: vars.BOT_TOKEN, WEBHOOK_SECRET: vars.WEBHOOK_SECRET, ADMIN_IDS: vars.ADMIN_IDS } : {}),
+  ...(vars.ADMIN_PASSWORD ? { ADMIN_PASSWORD: vars.ADMIN_PASSWORD } : {}),
 };
+if (!telegram) console.log('BOT_TOKEN: not set → Telegram off (WhatsApp mode / password login)');
 
 // Optional advanced overrides (docs/6-combo.md): pushed only when filled in .dev.vars. The built-in add-ons
 // (Workers AI, exports, stats, /tv) need no secret at all.

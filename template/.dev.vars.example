@@ -1,9 +1,12 @@
 # Copy to .dev.vars (npm run setup does it for you). Never commit .dev.vars.
 SESSION_SECRET=any-long-random-text
 DEV_LOGIN=1
+# Telegram is OPTIONAL. Leave these three empty for a WhatsApp-mode shop (docs/7-whatsapp-mode.md).
 BOT_TOKEN=
 ADMIN_IDS=
 WEBHOOK_SECRET=
+# Owner login to /admin without Telegram. Empty: `npm run secrets:push` creates one when BOT_TOKEN is empty.
+ADMIN_PASSWORD=
 # Built-in add-ons need NOTHING here: Workers AI comes from the "ai" binding in wrangler.jsonc (no key).
 # Local only: AI_MOCK=1 gives fake AI answers so the AI buttons can be tried offline (never on Cloudflare).
 # AI_MOCK=1

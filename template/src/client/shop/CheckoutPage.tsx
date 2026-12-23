@@ -57,7 +57,7 @@ export function CheckoutPage() {
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoting, setQuoting] = useState(false);
   const chosenCityForQuote = useSaved ? '' : city === OTHER_CITY ? otherCity.trim() : city;
-  const cartKey = cartLines.map(({ product, qty }) => `${product.id}:${qty}`).join(',');
+  const cartKey = cartLines.map(({ key, qty }) => `${key}:${qty}`).join(',');
 
   // The server's own prices: timed sales, the code check and the delivery fee for the chosen city.
   useEffect(() => {
@@ -67,7 +67,7 @@ export function CheckoutPage() {
     const timer = setTimeout(() => {
       api<{ quote: Quote }>('/quote', {
         json: {
-          items: cartLines.map(({ product, qty }) => ({ id: product.id, qty })),
+          items: cartLines.map(({ product, qty, size, color }) => ({ id: product.id, qty, size, color })),
           code,
           phone: normalizePhone(phone),
           city: chosenCityForQuote,
@@ -128,7 +128,7 @@ export function CheckoutPage() {
     form.set(
       'data',
       JSON.stringify({
-        items: cartLines.map(({ product, qty }) => ({ id: product.id, qty })),
+        items: cartLines.map(({ product, qty, size, color }) => ({ id: product.id, qty, size, color })),
         name,
         phone: normalizePhone(phone),
         address,
@@ -141,12 +141,13 @@ export function CheckoutPage() {
     );
     if (payment === 'transfer' && receipt) form.set('receipt', receipt);
     try {
-      const { token, id } = await api<{ token: string; id: number }>('/orders', { form });
+      const { token, id, whatsappUrl } = await api<{ token: string; id: number; whatsappUrl: string | null }>('/orders', { form });
       haptic('success');
       rememberOrder({ id, token, total, createdAt: Math.floor(Date.now() / 1000) });
       if (code && !codeError) forgetPromoCode();
       placed.current = true;
-      navigate(`/o/${token}?new=1`, { replace: true });
+      // WhatsApp mode: the success page opens WhatsApp with the order written (see OrderPage).
+      navigate(`/o/${token}?new=1${whatsappUrl ? '&wa=1' : ''}`, { replace: true });
       clearCart();
     } catch (e) {
       haptic('error');
@@ -267,13 +268,16 @@ export function CheckoutPage() {
           <section className="card p-5">
             <h2 className="text-lg font-bold">ملخص الطلب</h2>
             <ul className="mt-4 space-y-3">
-              {cartLines.map(({ product, qty }) => (
-                <li key={product.id} className="flex items-center gap-3 text-sm">
+              {cartLines.map(({ key, product, qty, size, color }) => (
+                <li key={key} className="flex items-center gap-3 text-sm">
                   <span className="relative shrink-0">
                     <ProductImage name={product.name} image={product.images[0]} className="size-12 rounded-lg border border-line" />
                     <span className="price absolute -top-1.5 -start-1.5 grid size-5 place-items-center rounded-full bg-ink text-[11px] text-white">{qty}</span>
                   </span>
-                  <span className="line-clamp-2 flex-1">{product.name}</span>
+                  <span className="flex-1">
+                    <span className="line-clamp-2">{product.name}</span>
+                    {(size || color) && <span className="block text-xs text-muted">{[size, color].filter(Boolean).join(' · ')}</span>}
+                  </span>
                   <span className="price shrink-0">{money(product.price * qty, store.currency)}</span>
                 </li>
               ))}
@@ -325,8 +329,13 @@ export function CheckoutPage() {
               </div>
             )}
             <Button type="submit" className="mt-4 w-full" busy={busy}>
-              تأكيد الطلب
+              {store.orderWhatsapp ? 'تأكيد الطلب عبر واتساب' : 'تأكيد الطلب'}
             </Button>
+            {store.orderWhatsapp && (
+              <p className="mt-2 text-center text-xs leading-relaxed text-muted">
+                الطلب كيتسجل عند المتجر، ومن بعد كيتحل ليك واتساب فيه الطلب مكتوب. غير ضغط «إرسال».
+              </p>
+            )}
           </section>
         </aside>
       </form>

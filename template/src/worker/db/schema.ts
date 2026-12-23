@@ -95,6 +95,10 @@ export const products = sqliteTable(
     available: integer('available', { mode: 'boolean' }).notNull().default(true),
     sort: integer('sort').notNull().default(0),
     createdAt: timestamp('created_at'),
+    /** Optional choices the customer must pick, e.g. ["S","M","L"]. Empty = no choice. */
+    sizes: text('sizes', { mode: 'json' }).$type<string[]>().notNull().default(sql`'[]'`),
+    /** Optional colours, e.g. ["أسود","أبيض"]. Empty = no choice. */
+    colors: text('colors', { mode: 'json' }).$type<string[]>().notNull().default(sql`'[]'`),
   },
   (t) => [index('products_category_idx').on(t.categoryId)],
 );
@@ -165,6 +169,9 @@ export const orderItems = sqliteTable(
     name: text('name').notNull(),
     price: integer('price').notNull(),
     qty: integer('qty').notNull(),
+    /** The size / colour the customer picked ('' when the product has none). */
+    size: text('size').notNull().default(''),
+    color: text('color').notNull().default(''),
   },
   (t) => [index('order_items_order_idx').on(t.orderId)],
 );

@@ -5,7 +5,7 @@ import { Notice, Spinner } from '../components/ui';
 import { CheckIcon, GiftIcon, TelegramIcon, WhatsAppIcon } from '../components/icons';
 import { api } from '../lib/api';
 import { dateTime, money, STATUS_LABELS, type OrderStatus } from '../lib/format';
-import { inTelegram, openTelegramLink } from '../lib/telegram';
+import { inTelegram, openExternal, openTelegramLink } from '../lib/telegram';
 import type { Order, OrderItem } from '../types';
 
 type PublicOrder = Omit<Order, 'receiptKey' | 'telegramChatId'> & { followsOnTelegram: boolean };
@@ -16,7 +16,7 @@ interface Referral {
   minOrder: number;
   rewards: { code: string; label: string; expiresAt: number | null; used: boolean; minOrder: number }[];
 }
-type Result = { order: PublicOrder; items: OrderItem[]; referral: Referral | null };
+type Result = { order: PublicOrder; items: OrderItem[]; referral: Referral | null; whatsappUrl: string | null };
 
 const STEPS: OrderStatus[] = ['new', 'confirmed', 'shipping', 'delivered'];
 
@@ -31,6 +31,21 @@ export function OrderPage() {
     api<Result>(`/orders/${token}`).then(setResult, (e) => setError(e.message));
   }, [token]);
 
+  // WhatsApp mode, right after checkout: open WhatsApp once by itself (the button below stays for a second try).
+  const waStep = Boolean(search.get('new') && search.get('wa') && result?.whatsappUrl);
+  useEffect(() => {
+    if (!waStep || !result?.whatsappUrl) return;
+    const flag = `wa-opened:${token}`;
+    try {
+      if (sessionStorage.getItem(flag)) return;
+      sessionStorage.setItem(flag, '1');
+    } catch {
+      return;
+    }
+    const timer = setTimeout(() => openExternal(result.whatsappUrl!), 1200);
+    return () => clearTimeout(timer);
+  }, [waStep, result?.whatsappUrl, token]);
+
   if (error) return <main className="mx-auto max-w-md px-4 py-16"><Notice tone="error">{error}</Notice></main>;
   if (!result) return <Spinner />;
 
@@ -40,7 +55,23 @@ export function OrderPage() {
 
   return (
     <main className="mx-auto max-w-2xl px-4 py-6">
-      {search.get('new') && (
+      {waStep && (
+        <section className="mb-6 rounded-2xl bg-card p-5 text-center ring-1 ring-line" data-testid="wa-success">
+          <span className="mx-auto grid size-12 place-items-center rounded-full bg-bean/10 text-bean">
+            <CheckIcon />
+          </span>
+          <h2 className="mt-3 text-xl font-bold">تسجل الطلب ديالك رقم #{order.id}</h2>
+          <p className="mt-2 leading-relaxed text-ink/80">باقي خطوة وحدة: صيفط الطلب للمتجر فواتساب باش يتأكد. الرسالة مكتوبة، غير ضغط «إرسال».</p>
+          <button
+            onClick={() => openExternal(result.whatsappUrl!)}
+            className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#1FA855] px-5 font-semibold text-white"
+          >
+            <WhatsAppIcon /> صيفط الطلب فواتساب
+          </button>
+          <p className="mt-2 text-xs text-muted">إلا ما تحلّش واتساب بوحدو، ضغط على الزر.</p>
+        </section>
+      )}
+      {search.get('new') && !waStep && (
         <div className="mb-6 flex items-center gap-3 rounded-2xl bg-bean px-4 py-4 text-white">
           <span className="grid size-10 shrink-0 place-items-center rounded-full bg-white/20">
             <CheckIcon />
@@ -84,7 +115,7 @@ export function OrderPage() {
           </button>
         )}
         {order.followsOnTelegram && <p className="text-center text-sm text-muted">سيصلك كل تحديث لهذا الطلب على تيليجرام.</p>}
-        {whatsapp && (
+        {whatsapp && !waStep && (
           <a
             href={`https://wa.me/${whatsapp.replace(/^\+/, '')}?text=${encodeURIComponent(`استفسار عن الطلب #${order.id}`)}`}
             target="_blank"
@@ -102,7 +133,8 @@ export function OrderPage() {
           {items.map((item) => (
             <li key={item.id} className="flex justify-between gap-3">
               <span className="text-muted">
-                {item.name} × {item.qty}
+                {item.name}
+                {(item.size || item.color) && ` (${[item.size, item.color].filter(Boolean).join('، ')})`} × {item.qty}
               </span>
               <span className="price shrink-0">{money(item.price * item.qty, currency)}</span>
             </li>

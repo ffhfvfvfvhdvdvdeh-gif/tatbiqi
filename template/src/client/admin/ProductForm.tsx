@@ -11,7 +11,7 @@ import { Toggle } from './Toggle';
 import type { Product } from '../types';
 import { aiUsable, useComboStatus } from './combo/useCombo';
 
-const EMPTY = { name: '', price: '', oldPrice: '', description: '', categoryId: '', images: [] as string[], available: true };
+const EMPTY = { name: '', price: '', oldPrice: '', description: '', categoryId: '', images: [] as string[], available: true, sizes: '', colors: '' };
 
 export function ProductForm() {
   const { id } = useParams();
@@ -55,6 +55,8 @@ export function ProductForm() {
         categoryId: p.categoryId ? String(p.categoryId) : '',
         images: p.images,
         available: p.available,
+        sizes: (p.sizes ?? []).join('، '),
+        colors: (p.colors ?? []).join('، '),
       });
       setLoading(false);
     });
@@ -92,6 +94,9 @@ export function ProductForm() {
       categoryId: form.categoryId ? Number(form.categoryId) : null,
       images: form.images,
       available: form.available,
+      // "S، M، L" → the server splits on commas (Arabic or Latin).
+      sizes: form.sizes,
+      colors: form.colors,
     };
     try {
       await api(isNew ? '/admin/products' : `/admin/products/${id}`, { method: isNew ? 'POST' : 'PUT', json: payload });
@@ -189,6 +194,14 @@ export function ProductForm() {
           اكتب الوصف بالذكاء الاصطناعي
         </Button>
       )}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="المقاسات (اختياري)" hint="فرّق بفاصلة، مثلاً: S، M، L. خليه خاوي إلا ما كاينش.">
+          <input className="field" value={form.sizes} onChange={(e) => set('sizes', e.target.value)} maxLength={400} placeholder="S، M، L، XL" />
+        </Field>
+        <Field label="الألوان (اختياري)" hint="فرّق بفاصلة، مثلاً: أسود، أبيض.">
+          <input className="field" value={form.colors} onChange={(e) => set('colors', e.target.value)} maxLength={400} placeholder="أسود، أبيض، بيج" />
+        </Field>
+      </div>
       <div className="flex items-center justify-between card px-4 py-3">
         <span className="font-semibold">متاح للطلب</span>
         <Toggle checked={form.available} onChange={(v) => set('available', v)} label={form.available ? 'متاح' : 'نفد'} />

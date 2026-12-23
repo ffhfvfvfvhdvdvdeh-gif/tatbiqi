@@ -102,3 +102,6 @@ Caimex وCohere وإرسال الطلبات إلى Google Sheets صارت **خي
 الرخصة: MIT
 
 </div>
+
+## WhatsApp mode (no Telegram)
+Set `WHATSAPP_ORDER_NUMBER` in `template/wrangler.jsonc` and an `ADMIN_PASSWORD` secret: orders are saved in /admin and the customer's WhatsApp opens with the order written. Telegram stays optional. Steps: [docs/7-whatsapp-mode.md](docs/7-whatsapp-mode.md).
